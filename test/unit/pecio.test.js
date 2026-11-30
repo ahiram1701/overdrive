@@ -302,3 +302,28 @@ test('cofre, tienda y altar se activan también rozando su esquina (no solo de f
     assert.ok(!run(s2, 0.1).some((e) => e.type === type) && !s2.offer, `${tile}: de lejos no`);
   }
 });
+
+test('paredes macizas: cada casilla de pared tiene tapa con neón hacia el suelo y el marco es continuo salvo puertas abiertas', async () => {
+  const { wallTops, roomIcon, ROOM_TYPES: RT, COLS: C, ROWS: R } = await import('../../js/pecio.js');
+  for (let seed = 1; seed <= 12; seed++) {
+    const f = genFloor(seed, 1 + (seed % 9));
+    for (const id of Object.keys(f.rooms)) {
+      const room = genRoom(f, id);
+      for (const shut of [false, true]) {
+        const tops = wallTops(room, shut), has = new Set(tops.map((w) => `${w.c},${w.r}`));
+        for (let r = 0; r < R; r++) {
+          for (let c = 0; c < C; c++) {
+            const border = r === 0 || c === 0 || r === R - 1 || c === C - 1, k = room.tiles[r][c];
+            if (k === '#' || k === 'K' || (shut && k === 'D')) assert.ok(has.has(`${c},${r}`));
+            else if (border) assert.equal(k, 'D', 'en el borde solo las puertas abiertas dejan hueco');
+          }
+        }
+        for (const w of tops) if (w.r === R - 1 || w.r === 0) assert.ok(w.edges.length >= 1);
+      }
+    }
+  }
+  // SORPRESA: sin visitar, todas las salas son «?»
+  for (const type of Object.keys(RT)) assert.equal(roomIcon({ type }, false), '?');
+  assert.equal(roomIcon({ type: 'boss' }, true), RT.boss.icon);
+  assert.equal(roomIcon({ type: 'combat' }, true), null);
+});

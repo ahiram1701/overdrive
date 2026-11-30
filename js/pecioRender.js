@@ -10,7 +10,7 @@ import { drawShip } from './shipdraw.js';
 import { equipped, emblemOpts } from './cosmetics.js';
 import { makeCam } from './space3d.js';
 import { drawMesh3D } from './spaceRender.js';
-import { COLS, ROWS, ROOM_TYPES, roomOf, locked, chargeLine, energyOn, spikesPhase, CONVEYOR, fwd, angDiff, wallFaces, camBack, openDoors, BOSSES, ELITE, COMBO_T, comboMul } from './pecio.js';
+import { COLS, ROWS, roomOf, locked, chargeLine, energyOn, spikesPhase, CONVEYOR, fwd, angDiff, wallFaces, wallTops, roomIcon, camBack, openDoors, BOSSES, ELITE, COMBO_T, comboMul } from './pecio.js';
 import { RARITY, CONS, itemIcon } from './pecioLoot.js';
 
 // dentro del pecio hay TECHO: las paredes llegan hasta él y la cámara va por el pasillo, detrás de la nave
@@ -41,23 +41,49 @@ const BOSS_LOOK = {
   fusion: { mesh: 'nova', pal: { hull: '#1a1400', edge: '#ffe600', glow: '#ff2d55' }, y: 0.8 },
 };
 
-// CÁMARA ELEVADA (twin-stick): fija mirando al norte, desde arriba y algo detrás. Mover y apuntar son
-// direcciones de la pantalla. Sigue a la nave con suavidad y se sacude/retrocede con los golpes.
-const TOP_H = 6.4, TOP_BACK = 3.1, TOP_PITCH = -1.12;
+// CÁMARA ELEVADA (twin-stick): mira al norte casi desde arriba y encuadra SIEMPRE la sala entera, igual en todas:
+// así se ven sus cuatro paredes y sus puertas estés donde estés. Solo se mueve con los golpes y el retroceso.
+const TOP_PITCH = -1.2, TOP_FOV = 0.8, TOP_WALL = 0.5;
+// hueco libre de la pantalla para la sala: entre la barra de arriba y los botones (en apaisado, toda la altura)
+export function roomFrame(W, H) {
+  if (W > H) return { x0: 90, x1: W - 90, y0: 12, y1: H - 12 };
+  const y0 = H < 700 ? 140 : 180, y1 = H - 225 - y0 >= 400 ? H - 225 : H - 16;
+  return { x0: 6, x1: W - 6, y0, y1 };
+}
+const FIT = { key: '', d: 12, cy: 0 };
+// la distancia a la que la sala (con sus paredes) cabe justa en el hueco, y la altura a la que queda centrada
+function fitRoom(W, H) {
+  const key = `${W}x${H}`;
+  if (FIT.key === key) return FIT;
+  const fr = roomFrame(W, H), corners = [];
+  for (const x of [0, COLS]) for (const z of [0, -ROWS]) for (const y of [0, TOP_WALL]) corners.push({ x, y, z });
+  const box = (d) => {
+    const cam = topCamAt(d, H / 2, 0, 0, W, H), ps = corners.map((q) => scr(cam, toCam(cam, q.x, q.y, q.z)));
+    const xs = ps.map((q) => q.x), ys = ps.map((q) => q.y);
+    return { w: Math.max(...xs) - Math.min(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  };
+  let lo = 4, hi = 80;
+  for (let i = 0; i < 30; i++) {
+    const m = (lo + hi) / 2, q = box(m);
+    if (q.w <= fr.x1 - fr.x0 && q.y1 - q.y0 <= fr.y1 - fr.y0) hi = m; else lo = m;
+  }
+  const q = box(hi);
+  return Object.assign(FIT, { key, d: hi, cy: H / 2 + (fr.y0 + fr.y1) / 2 - (q.y0 + q.y1) / 2 });
+}
+function topCamAt(d, cy, kx, ky, W, H) {
+  const pos = { x: COLS / 2 + kx, y: -Math.sin(TOP_PITCH) * d, z: -(ROWS / 2 + ky) - Math.cos(TOP_PITCH) * d };
+  const cam = makeCam(pos, 0, TOP_PITCH, W, H, TOP_FOV);
+  cam.h = cy * 2; // (el centro de la proyección, a la altura del hueco libre)
+  return cam;
+}
 function topCam(s, dt, W, H) {
-  const p = s.player, c = (s.tcam ||= { x: p.x, y: p.y });
   s.cam = { yaw: 0, back: BACK };
-  if (s.camSnap) { c.x = p.x; c.y = p.y; s.camSnap = false; }
-  // la cámara no se va del todo a los bordes: la sala entera queda casi siempre a la vista
-  const tx = 4.5 + (p.x - 4.5) * 0.55, ty = 5.5 + (p.y - 5.5) * 0.7;
-  c.x += (tx - c.x) * Math.min(1, dt * 6);
-  c.y += (ty - c.y) * Math.min(1, dt * 6);
+  s.camSnap = false;
   const k = (s.kick ||= { x: 0, y: 0 });
   k.x *= Math.max(0, 1 - dt * 14); k.y *= Math.max(0, 1 - dt * 14);
-  const zoom = 1 - (s.zoomPunch || 0) * 0.12;
   s.zoomPunch = Math.max(0, (s.zoomPunch || 0) - dt * 2.5);
-  const pos = { x: c.x + k.x, y: TOP_H * zoom, z: -(c.y + k.y + TOP_BACK * zoom) };
-  return makeCam(pos, 0, TOP_PITCH, W, H * 1.08, 1.25);
+  const f = fitRoom(W, H);
+  return (s.topView = topCamAt(f.d * (1 - s.zoomPunch * 0.12), f.cy, k.x, k.y, W, H));
 }
 // el color de cada enemigo (sus partículas al morir salen de ese color)
 export const lookColor = (kind, boss) => (boss ? BOSS_LOOK[boss] : ENEMY_LOOK[kind])?.pal.edge || '#ff2d55';
@@ -118,8 +144,9 @@ function hexA(hex, a) {
 }
 // niebla: el color se apaga hacia el del ambiente con la distancia (en 24 escalones, cacheados)
 const FOG = new Map();
+let zOff = 0; // en la vista elevada la cámara está lejos: la niebla se mide desde la sala, no desde la cámara
 function fog(hex, fogHex, z) {
-  const step = Math.round(Math.max(0, Math.min(0.85, (z - 3) / 9)) * 24);
+  const step = Math.round(Math.max(0, Math.min(0.85, (z - zOff - 3) / 9)) * 24);
   const key = `${hex}${fogHex}${step}`;
   let c = FOG.get(key);
   if (!c) {
@@ -137,13 +164,32 @@ function shade(hex, amt) {
 }
 const ring = (x, y, z, r, n = 16) => Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * r, y, z + Math.sin((i / n) * Math.PI * 2) * r]);
 
+// el icono de la sala de al lado: solo si ya la has visitado (si no, es sorpresa)
+function doorIcon(s, room, side) {
+  const id = s.floor.rooms[room.id]?.doors?.[side], nb = s.floor.rooms[id];
+  return nb && s.visited.includes(id) ? roomIcon(nb, true) : null;
+}
+const MIX = new Map();
+// mezcla k de un color con (1−k) de otro (cacheada)
+function mixHex(a, b, k) {
+  const key = `${a}${b}${k}`;
+  let v = MIX.get(key);
+  if (!v) {
+    const p = rgbOf(a), q = rgbOf(b);
+    v = `#${[0, 1, 2].map((i) => Math.round(p[i] * k + q[i] * (1 - k)).toString(16).padStart(2, '0')).join('')}`;
+    MIX.set(key, v);
+  }
+  return v;
+}
+
 export function renderPecio(dt) {
   const ctx = getCtx(), s = G.pecio;
   if (!ctx || !s) return;
   const W = G.W, H = G.H, th = s.floor.theme, room = roomOf(s), p = s.player, t = G.realTime;
   const cam = updateCam(s, dt, W, H);
   // con la cámara elevada, paredes bajas y sin techo (si no, taparían la sala)
-  const top = !!s.twin, WH = top ? 0.75 : WALL_H, DH = top ? 0.75 : DOOR_H;
+  const top = !!s.twin, WH = top ? TOP_WALL : WALL_H, DH = DOOR_H;
+  zOff = top ? FIT.d - 4 : 0;
   const shk = fx.shakeAmt;
   ctx.setTransform(G.dpr, 0, 0, G.dpr, shk ? (Math.random() - 0.5) * shk * G.dpr : 0, shk ? (Math.random() - 0.5) * shk * G.dpr : 0);
   // fondo del mismo tono que la pared en la niebla: si el recorte junto a la cámara deja algún píxel, parece sombra y no un hueco
@@ -163,10 +209,24 @@ export function renderPecio(dt) {
       }
       const q = [[c, 0, -r], [c + 1, 0, -r], [c + 1, 0, -r - 1], [c, 0, -r - 1]];
       const base = (r + c) % 2 ? th.floor : shade(th.floor, 9);
-      if (k === 'P') poly(cam, ground, q, '#000', 'rgba(255,255,255,.18)', 1);
+      if (k === 'P') {
+        // POZO: un hueco con fondo (borde de aviso y paredes que bajan), para que no se confunda con una pared
+        poly(cam, ground, q, '#000', 'rgba(255,159,10,.6)', 1.5);
+        poly(cam, ground, [[c + 0.16, -0.5, -r - 0.16], [c + 0.84, -0.5, -r - 0.16], [c + 0.84, -0.5, -r - 0.84], [c + 0.16, -0.5, -r - 0.84]], null, 'rgba(255,159,10,.2)', 1, { bias: 0.04 });
+      }
       else if (k === 'S' || k === 's') poly(cam, ground, q, k === 'S' ? `rgba(255,230,0,${0.25 + 0.15 * Math.sin(t * 5)})` : 'rgba(255,255,255,.05)', k === 'S' ? '#ffe600' : 'rgba(255,255,255,.2)', 2, { base, glyph: k === 'S' ? '🔌' : null, gsize: 20 });
       else if (k === 'E') poly(cam, ground, q, on ? `rgba(255,230,0,${0.28 + 0.18 * Math.sin(t * 10 + c + r)})` : null, on ? '#ffe600' : 'rgba(255,230,0,.3)', 1, { base });
-      else if (k === 'D') poly(cam, ground, q, shut ? 'rgba(255,45,85,.35)' : 'rgba(48,209,88,.3)', shut ? '#ff2d55' : '#30d158', 1.5, { base });
+      else if (k === 'D') {
+        const side = r === 0 ? 'up' : r === ROWS - 1 ? 'down' : c === 0 ? 'left' : 'right';
+        poly(cam, ground, q, shut ? 'rgba(255,45,85,.35)' : `rgba(48,209,88,${0.32 + 0.12 * Math.sin(t * 3)})`, shut ? '#ff2d55' : '#30d158', 1.5, { base });
+        if (top && !shut) {
+          // SALIDA: el único hueco del marco. La luz sale hacia fuera y una flecha marca el paso (el icono, solo si ya la conoces)
+          const dx = side === 'left' ? -0.55 : side === 'right' ? 0.55 : 0, dz = side === 'up' ? 0.55 : side === 'down' ? -0.55 : 0;
+          const ico = doorIcon(s, room, side) || { up: '▲', down: '▼', left: '◀', right: '▶' }[side];
+          poly(cam, ground, q.map(([x, y, z]) => [x + dx, y, z + dz]), 'rgba(48,209,88,.16)', null, 1, { bias: 0.02 });
+          poly(cam, ground, q, null, '#30d158', 2.5, { bias: 0.06, glyph: ico, gsize: 18 });
+        }
+      }
       else if (k === 'X') poly(cam, ground, q, hexA(th.accent, 0.25), th.accent, 2.5, { base, glyph: shut ? '🔒' : '⬇️' });
       else if (k === 'Y') poly(cam, ground, q, `rgba(255,45,85,${0.22 + 0.12 * Math.sin(t * 4)})`, '#ff2d55', 2.5, { base, glyph: shut ? '🔒' : '☠️' });
       else if (k === 'J') {
@@ -223,23 +283,37 @@ export function renderPecio(dt) {
   for (const f of wallFaces(room, shut)) {
     const [ax, az] = f.a, [bx, bz] = f.b;
     if (!facing(f.n[0], f.n[1], ax, az)) continue;
-    const o = ord(f.c, f.r), col = f.door ? '#3a0010' : f.crack ? '#16131c' : '#0d0a18';
+    const o = ord(f.c, f.r), col = top ? mixHex(f.door ? '#ff2d55' : th.wall, th.fog, f.door ? 0.3 : 0.16) : f.door ? '#3a0010' : f.crack ? '#16131c' : '#0d0a18';
     const edge = f.door ? '#ff2d55' : f.crack ? (scan ? `rgba(255,204,0,${0.6 + 0.4 * Math.sin(t * 6)})` : '#8e8e93') : th.wall;
-    poly(cam, list, [[ax, 0, az], [bx, 0, bz], [bx, WH, bz], [ax, WH, az]], col, f.crack ? th.wall : edge, 1.4, { fogc: true, o });
-    // desde arriba se ve el canto de la pared: una línea de neón que dibuja la planta de la sala
-    if (top) poly(cam, list, [[ax, WH, az], [bx, WH, bz], [bx, WH + 0.01, bz], [ax, WH + 0.01, az]], null, edge, 2.2, { o, bias: 0.3 });
+    poly(cam, list, [[ax, 0, az], [bx, 0, bz], [bx, WH, bz], [ax, WH, az]], col, top ? null : f.crack ? th.wall : edge, 1.4, { fogc: !top, o });
     if (f.crack) {
       // grietas: un zigzag por la cara
       const P = (k, y) => [ax + (bx - ax) * k, (y * WH) / WALL_H, az + (bz - az) * k];
       poly(cam, list, [P(0.5, 0.15), P(0.38, 0.6), P(0.6, 0.95), P(0.42, 1.4), P(0.55, 1.85), P(0.58, 1.85), P(0.46, 1.4), P(0.64, 0.95), P(0.42, 0.6), P(0.54, 0.15)], null, edge, scan ? 2.5 : 1.6, { o, bias: 0.3 });
     }
+    if (top) continue;
     // franja de neón: va justo después de su cara (misma casilla, algo más cerca)
     poly(cam, list, [[ax, 0.42, az], [bx, 0.42, bz], [bx, 0.5, bz], [ax, 0.5, az]], hexA(edge, 0.7), null, 1, { bias: 0.25, o });
+  }
+  // VISTA ELEVADA: cada pared es un BLOQUE con tapa (las caras de espaldas a la cámara no se dibujan: sin tapa, las
+  // paredes del sur y los bloques vistos por detrás eran invisibles)
+  if (top) {
+    const cap = mixHex(th.wall, th.fog, 0.32), skirt = mixHex(th.wall, th.fog, 0.2);
+    for (const w of wallTops(room, shut)) {
+      const { c, r } = w, o = ord(c, r), x0 = c, x1 = c + 1, zN = -r, zS = -r - 1;
+      const col = w.door ? mixHex('#ff2d55', th.fog, 0.5) : w.crack ? mixHex('#8e8e93', th.fog, 0.35) : cap, edge = w.door ? '#ff2d55' : th.wall;
+      // el canto de fuera de la pared del sur (es el que mira a la cámara)
+      if (r === ROWS - 1) poly(cam, list, [[x0, -0.35, zS], [x1, -0.35, zS], [x1, WH, zS], [x0, WH, zS]], w.door ? mixHex('#ff2d55', th.fog, 0.3) : skirt, null, 1, { o, bias: -0.1 });
+      poly(cam, list, [[x0, WH, zN], [x1, WH, zN], [x1, WH, zS], [x0, WH, zS]], col, col, 1, { o, bias: -0.2, glyph: w.door ? '🔒' : null, gsize: 16 });
+      const E = { up: [[x0, zN], [x1, zN]], down: [[x0, zS], [x1, zS]], left: [[x0, zN], [x0, zS]], right: [[x1, zN], [x1, zS]] };
+      for (const k of w.edges) { const [a, b] = E[k]; poly(cam, list, [[a[0], WH, a[1]], [b[0], WH, b[1]], [b[0], WH + 0.01, b[1]]], null, edge, 2.4, { o, bias: -0.3 }); }
+      if (w.crack) poly(cam, list, [[x0 + 0.15, WH, zN - 0.5], [x0 + 0.4, WH, zN - 0.3], [x0 + 0.55, WH, zN - 0.65], [x0 + 0.85, WH, zN - 0.4], [x0 + 0.55, WH, zN - 0.72], [x0 + 0.4, WH, zN - 0.36]], null, scan ? `rgba(255,204,0,${0.6 + 0.4 * Math.sin(t * 6)})` : '#8e8e93', scan ? 2.5 : 1.6, { o, bias: -0.35 });
+    }
   }
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const k = room.tiles[r][c], o = ord(c, r);
-      if (k === 'D' && !shut) {
+      if (k === 'D' && !shut && !top) {
         // PUERTA ABIERTA: dintel hasta el techo y, al fondo, el portal de salida (nunca se ve el vacío de fuera)
         const side = r === 0 ? 'up' : r === ROWS - 1 ? 'down' : c === 0 ? 'left' : 'right';
         const across = side === 'up' || side === 'down';
@@ -249,12 +323,10 @@ export function renderPecio(dt) {
         const pin = at(inner, 0, 0);
         if (!facing(n[0], n[1], pin[0], pin[2])) continue;
         const edge = th.wall;
-        // lo que hay al otro lado (las salas especiales se reconocen desde la puerta)
-        const nb = s.floor.rooms[s.floor.rooms[room.id]?.doors?.[side]];
-        const ng = nb && !['combat', 'start'].includes(nb.type) ? ROOM_TYPES[nb.type].icon : '🚪';
+        const ng = doorIcon(s, room, side) || '🚪'; // (lo que hay al otro lado, solo si ya lo has visto)
         poly(cam, list, [at(outer, 0, 0), at(outer, 0, 1), at(outer, DH, 1), at(outer, DH, 0)], '#04160b', `rgba(48,209,88,${0.6 + 0.3 * Math.sin(t * 3)})`, 2.5, { glyph: ng, gsize: 18, o, bias: -0.5 });
-        if (!top && cam.pos.y < DOOR_H) poly(cam, list, [at(inner, DOOR_H, 0), at(inner, DOOR_H, 1), at(outer, DOOR_H, 1), at(outer, DOOR_H, 0)], '#0a0814', hexA(edge, 0.6), 1, { fogc: true, o, bias: -0.25 });
-        if (!top) poly(cam, list, [at(inner, DOOR_H, 0), at(inner, DOOR_H, 1), at(inner, WALL_H, 1), at(inner, WALL_H, 0)], '#0d0a18', edge, 1.4, { fogc: true, o });
+        if (cam.pos.y < DOOR_H) poly(cam, list, [at(inner, DOOR_H, 0), at(inner, DOOR_H, 1), at(outer, DOOR_H, 1), at(outer, DOOR_H, 0)], '#0a0814', hexA(edge, 0.6), 1, { fogc: true, o, bias: -0.25 });
+        poly(cam, list, [at(inner, DOOR_H, 0), at(inner, DOOR_H, 1), at(inner, WALL_H, 1), at(inner, WALL_H, 0)], '#0d0a18', edge, 1.4, { fogc: true, o });
       } else if (k === 'C' || k === 'T' || k === 'A') {
         // cofre, terminal y altar: un bloque bajo con su icono encima (solo sus caras de frente)
         const h = 0.55, x0 = c + 0.15, x1 = c + 0.85, z0 = -r - 0.15, z1 = -r - 0.85;
@@ -378,7 +450,7 @@ export function renderPecio(dt) {
   const lk = equipped(save, save.ship), pal = lk.palette;
   if (G.mode !== 'pecioEnd' || s.won) {
     point(cam, list, p.x, SHIP_Y, -p.y, (q) => {
-      const size = q.s * (top ? 0.75 : 0.62), yaw = angDiff(p.ang, s.cam.yaw);
+      const size = q.s * 0.62, yaw = angDiff(p.ang, s.cam.yaw);
       s.pScr = { x: q.x, y: q.y };
       if (p.inv > 0 && p.dashT <= 0 && Math.floor(t * 16) % 2) ctx.globalAlpha = 0.45;
       drawShip(ctx, save.ship, { ...pal, edge: pal.edge || s.ship?.color || '#00e5ff' }, q.x, q.y, size, { pitch: top ? -1.15 : -0.5, roll: top ? 0 : -(s.turnIn || 0) * 0.5, yaw }, { line: 1.4, ...emblemOpts(lk) });
@@ -545,7 +617,6 @@ function comboHud(ctx, s, W, H) {
 }
 
 // Dónde empieza el hueco libre bajo la barra de arriba (se mide de vez en cuando: leer el DOM en cada fotograma es caro)
-const MINIMAP_BOTTOM = 64 + 5 * 18 + 4;
 export function textLayout(s, H) {
   const now = G.realTime;
   if (!s.hudBottom || now - (s.hudT || 0) > 0.5) {
@@ -553,7 +624,7 @@ export function textLayout(s, H) {
     const el = typeof document !== 'undefined' && document.querySelector('#pecioHud .pc-top');
     s.hudBottom = el ? el.getBoundingClientRect().bottom : 110;
   }
-  const top = Math.max(s.hudBottom, MINIMAP_BOTTOM) + 12;
+  const top = Math.max(s.hudBottom, s.mapBottom || 0) + 12;
   const bannerY = Math.min(top + 26, H * 0.42);
   return { top, bannerY, noticeY: bannerY + 60 };
 }
@@ -581,7 +652,7 @@ function drawPolys(ctx, list, th) {
     ctx.closePath();
     if (d.base) { ctx.fillStyle = fog(d.base, th.fog, d.z); ctx.fill(); }
     if (d.fill) { ctx.fillStyle = d.fogc ? fog(d.fill, th.fog, d.z) : d.fill; ctx.fill(); }
-    if (d.stroke) { ctx.strokeStyle = d.stroke; ctx.lineWidth = d.lw; ctx.globalAlpha = Math.max(0.25, 1 - Math.max(0, d.z - 4) / 12); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (d.stroke) { ctx.strokeStyle = d.stroke; ctx.lineWidth = d.lw; ctx.globalAlpha = Math.max(0.25, 1 - Math.max(0, d.z - zOff - 4) / 12); ctx.stroke(); ctx.globalAlpha = 1; }
     if (d.glyph) { let x = 0, y = 0; for (const q of d.pts) { x += q.x; y += q.y; } glyph(ctx, d.glyph, x / d.pts.length, y / d.pts.length, d.gsize || 22); }
   }
 }
@@ -634,19 +705,23 @@ function bossBar(ctx, room, W, H, t) {
   ctx.fillRect(x + w / 2 - 1, y - 2, 2, 13); // la mitad: ahí cambia de fase
 }
 
-// MINIMAPA: salas vistas (con su icono), las conocidas por una puerta y dónde estás
+// MINIMAPA: las salas que conoces (con icono solo las visitadas) y dónde estás. El cuadro se ajusta a lo conocido.
 function minimap(ctx, s, W) {
-  const cell = 17, gap = 5, step = cell + gap, size = 5 * step - gap, x0 = W - size - 12, y0 = 64;
+  const cell = 22, gap = 6, step = cell + gap, y0 = 64;
   const rooms = s.floor.rooms, t = performance.now() / 1000;
   const known = new Set(s.visited);
   for (const id of s.visited) for (const n of Object.values(openDoors(s, id))) known.add(n);
   if (s.pool?.radar) for (const [id, r] of Object.entries(rooms)) if (!r.hidden) known.add(id); // RADAR del taller
-  ctx.fillStyle = 'rgba(0,0,0,.45)';
-  ctx.fillRect(x0 - 6, y0 - 6, size + 12, size + 12);
-  ctx.strokeStyle = 'rgba(255,255,255,.12)';
+  const ks = [...known].map((id) => rooms[id]), mx = Math.min(...ks.map((r) => r.x)), my = Math.min(...ks.map((r) => r.y));
+  const bw = (Math.max(...ks.map((r) => r.x)) - mx + 1) * step - gap, bh = (Math.max(...ks.map((r) => r.y)) - my + 1) * step - gap;
+  const x0 = W - bw - 14;
+  s.mapBottom = y0 + bh + 6;
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  ctx.fillRect(x0 - 6, y0 - 6, bw + 12, bh + 12);
+  ctx.strokeStyle = 'rgba(255,255,255,.14)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(x0 - 6, y0 - 6, size + 12, size + 12);
-  const at = (id) => [x0 + rooms[id].x * step, y0 + rooms[id].y * step];
+  ctx.strokeRect(x0 - 6, y0 - 6, bw + 12, bh + 12);
+  const at = (id) => [x0 + (rooms[id].x - mx) * step, y0 + (rooms[id].y - my) * step];
   // pasillos: de cada sala vista a las que conecta
   ctx.strokeStyle = 'rgba(255,255,255,.35)';
   ctx.lineWidth = 3;
@@ -674,8 +749,8 @@ function minimap(ctx, s, W) {
       ctx.lineWidth = 1;
       ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
     }
-    if (r.type !== 'combat' && r.type !== 'start') glyph(ctx, ROOM_TYPES[r.type].icon, x + cell / 2, y + cell / 2, cell * 0.72);
-    else if (!seen) glyph(ctx, '?', x + cell / 2, y + cell / 2, cell * 0.6);
+    const ico = roomIcon(r, seen);
+    if (ico) glyph(ctx, ico, x + cell / 2, y + cell / 2, cell * (seen ? 0.72 : 0.6));
   }
 }
 
