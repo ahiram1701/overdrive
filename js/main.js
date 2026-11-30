@@ -4,6 +4,7 @@ import { G } from './state.js';
 import { initRender, render } from './render.js';
 import { initInput, held } from './input.js';
 import { unlockAudio } from './audio.js';
+import { initSplash, skipSplashOnce } from './splash.js';
 import { fx } from './fx.js';
 import { moveLane, jump, slide, dash } from './player.js';
 import { update, useAbility } from './game.js';
@@ -73,6 +74,7 @@ function simStep(dt) {
 initRender(document.getElementById('game'));
 ui.init();
 ui.showMenu();
+initSplash();
 
 initTwin({ enabled: () => !dialogPaused() });
 initInput({
@@ -212,4 +214,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !location.s
 }
 // pantallas en las que recargar no pierde nada
 const SAFE_RELOAD = new Set(['menu', 'hangar', 'pecioDone']);
-setInterval(() => { if (G.pendingReload && SAFE_RELOAD.has(G.mode) && !G.space && !G.arena && !G.run && !dialogPaused()) location.reload(); }, 1000);
+setInterval(() => { if (G.pendingReload && SAFE_RELOAD.has(G.mode) && !G.space && !G.arena && !G.run && !dialogPaused()) { skipSplashOnce(); location.reload(); } }, 1000);
