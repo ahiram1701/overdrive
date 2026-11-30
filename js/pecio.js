@@ -1492,6 +1492,22 @@ export function wallFaces(room, shut = locked(room)) {
   }
   return out;
 }
+// TAPAS de las paredes (vista desde arriba): cada casilla de pared es un bloque macizo. `edges` son los lados que dan
+// a algo que no es pared (ahí va el neón): así una pared se ve desde cualquier ángulo y no parece una salida.
+export function wallTops(room, shut = locked(room)) {
+  const out = [], wall = (c, r) => { const k = tileAt(room, c, r); return k === '#' || k === 'K' || (k === 'D' && shut); };
+  const inside = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (!wall(c, r)) continue;
+      const edges = DIR_KEYS.filter((k) => { const x = c + DIRS[k].dx, y = r + DIRS[k].dy; return !inside(x, y) || !wall(x, y); });
+      out.push({ c, r, door: room.tiles[r][c] === 'D', crack: room.tiles[r][c] === 'K', edges });
+    }
+  }
+  return out;
+}
+// el icono de una sala en la puerta o el minimapa: sin visitar es SORPRESA, sea lo que sea
+export const roomIcon = (room, seen) => (!seen ? '?' : room.type === 'combat' || room.type === 'start' ? null : ROOM_TYPES[room.type].icon);
 // ¿un círculo toca algo que tapa la vista (pared, puerta, cofre…)?
 function touchesSight(room, x, y, rad) {
   for (let c = Math.floor(x - rad); c <= Math.floor(x + rad); c++) {
@@ -1929,7 +1945,7 @@ export const WORKSHOP = [
   { id: 'mapTraps', branch: 'map', icon: '🥾', name: 'Botas magnéticas', desc: () => 'los pinchos no te hacen daño y las cintas no te arrastran', cost: [110] },
   { id: 'mapElite', branch: 'map', icon: '👑', name: 'Cazador de élites', desc: () => 'las élites sueltan botín más a menudo y mejor', cost: [210] },
   { id: 'mapShop', branch: 'map', icon: '🛒', name: 'Contactos', desc: () => 'las tiendas tienen un artículo más', cost: [170] },
-  { id: 'mapRadar', branch: 'map', icon: '📡', name: 'Radar', desc: () => 'el minimapa enseña todas las salas de la planta desde que entras', cost: [250] },
+  { id: 'mapRadar', branch: 'map', icon: '📡', name: 'Radar', desc: () => 'el minimapa enseña la forma de toda la planta desde que entras (qué hay en cada sala sigue siendo sorpresa)', cost: [250] },
 ];
 for (const w of WORKSHOP) w.branch ||= 'hull';
 export const workshopLevel = (up, id) => Math.min(up?.[id] || 0, WORKSHOP.find((w) => w.id === id).cost.length);
