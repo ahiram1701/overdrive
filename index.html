@@ -298,6 +298,7 @@
   </div>
 
   <div id="spaceHud" class="hidden">
+    <div class="sh-head" id="shHead">
     <div class="sh-top">
       <div class="sh-bars">
         <div class="sh-cargo"><span aria-hidden="true">🛡️</span><div class="sh-bar shield"><i></i></div><b id="shShieldN" aria-label="Escudo">0</b></div>
@@ -305,24 +306,28 @@
         <div class="sh-cargo"><span>📦</span><div class="sh-bar cargo"><i></i></div><b id="shCargo">0/20</b></div>
         <div class="sh-cargo"><span>🌡️</span><div class="sh-bar heat"><i></i><em class="vent" aria-hidden="true"></em></div></div>
       </div>
-      <div class="sh-cred">💰 <b id="shCredits">0</b></div>
-      <div id="shWanted" class="sh-wanted"></div>
+      <div class="sh-info">
+        <div class="sh-cred">💰 <b id="shCredits">0</b></div>
+        <div id="shSystem" class="sh-sys"></div>
+        <div id="shWanted" class="sh-wanted"></div>
+      </div>
     </div>
     <div id="shObjective" class="sh-obj"></div>
-    <div id="shStreak" class="sh-streak hidden"><b></b><small></small><i></i></div>
-    <div id="shCruise" class="sh-cruise hidden"></div>
-    <div id="shSystem" class="sh-sys"></div>
+    <!-- una sola ranura de estado: la racha manda sobre la velocidad de viaje -->
+    <div class="sh-slot">
+      <div id="shStreak" class="sh-streak hidden"><b></b><small></small><i></i></div>
+      <div id="shCruise" class="sh-cruise hidden"></div>
+    </div>
+    </div>
     <button id="btnGalMap" aria-label="Mapa galáctico">🗺️</button>
     <button id="btnInv" aria-label="Inventario y misiones">🎒</button>
     <button id="btnItems" aria-label="Consumibles">🧰</button>
     <div id="itemBar" class="item-bar hidden"></div>
     <button id="spacePause" aria-label="Pausa">❚❚</button>
-    <button id="btnDock" class="hidden">🛰️ ATRACAR</button>
     <button id="btnBoost" aria-label="Impulso">⏩</button>
     <button id="btnSurge" aria-label="Sobrecarga"><i></i><span>⚡</span><b class="pct">0%</b></button>
     <button id="btnFire" aria-label="Disparar">🔫</button>
     <button id="btnMissile" class="hidden" aria-label="Misil">🚀<b id="shMis">0</b></button>
-    <button id="btnAct" class="hidden"></button>
     <button id="btnRollL" class="roll-btn l" aria-label="Alabear a la izquierda">↺</button>
     <button id="btnRollR" class="roll-btn r" aria-label="Alabear a la derecha">↻</button>
     <div class="throttle" id="throttleBox">
@@ -332,6 +337,10 @@
         <i class="thr-notch" aria-hidden="true"></i>
       </div>
       <b id="thrVal">100%</b>
+    </div>
+    <div class="sh-acts" id="shActs">
+      <button id="btnAct" class="hidden"></button>
+      <button id="btnDock" class="hidden">🛰️ ATRACAR</button>
     </div>
     <div id="shHint" class="sh-hint">Arrastra para girar (¡rizos!) · doble toque = tonel · ↺ ↻ alabeo · palanca = acelerar o frenar</div>
   </div>

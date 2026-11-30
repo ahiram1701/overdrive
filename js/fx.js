@@ -187,11 +187,11 @@ export const fx = {
   // opts: bannerY / noticeY (alturas; por defecto, el cartel en el cielo y los avisos abajo), stack (todos los
   // avisos apilados en vez de solo el último) y backdrop (franja oscura tras el cartel para que se lea siempre)
   drawBanners(ctx, W, H, opts = {}) {
-    const { bannerY = H * 0.2, noticeY = H - 58, stack = false, backdrop = false } = opts;
+    const { bannerY = H * 0.2, noticeY = H - 58, stack = false, backdrop = false, max = 3 } = opts;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const shown = stack ? notices : notices.slice(-1);
+    const shown = stack ? notices.slice(-max) : notices.slice(-1);
     shown.forEach((n, i) => {
       const a = Math.min(1, n.life / 0.3, (n.max - n.life) / 0.1);
       ctx.globalAlpha = a;

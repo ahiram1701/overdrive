@@ -141,6 +141,135 @@ const KIND_PAL = {
   stalker: { hull: '#020204', edge: '#636366', glow: '#ff2d55' },
 };
 
+// DÓNDE SE PUEDE ESCRIBIR: bajo la cabecera y por encima de los mandos, medido del HUD de verdad (de vez en cuando:
+// leer el DOM en cada fotograma es caro)
+const HUD_SEL = '#shHead, #spacePause, #btnGalMap, #btnInv, #btnItems, #itemBar, #throttleBox, #btnFire, #btnBoost, #btnSurge, #btnMissile, .roll-btn, #btnDock, #btnAct';
+let hudDirty = false, hudWatch = null;
+// en cuanto la cabecera cambia de tamaño (sale la racha, el objetivo ocupa 2 líneas…) se vuelve a medir
+function watchHud() {
+  if (hudWatch || typeof ResizeObserver === 'undefined') return;
+  hudWatch = new ResizeObserver(() => { hudDirty = true; });
+  for (const id of ['shHead', 'itemBar', 'shActs']) hudWatch.observe(document.getElementById(id));
+}
+export function spaceLayout(s, W, H) {
+  watchHud();
+  const now = G.realTime, key = `${W}x${H}`;
+  let L = s.layout;
+  if (!L || hudDirty || L.key !== key || now - L.at > 0.25 || now < L.at) {
+    hudDirty = false;
+    const boxes = [];
+    let top = 84;
+    if (typeof document !== 'undefined') {
+      for (const e of document.querySelectorAll(HUD_SEL)) {
+        const r = e.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        boxes.push(r);
+        if (e.id === 'shHead' || e.id === 'itemBar') top = Math.max(top, r.bottom);
+      }
+    }
+    const low = H <= 500;
+    L = s.layout = {
+      key, at: now, top, boxes, bottom: low ? H - 70 : H - 240, max: low ? 1 : 2,
+      hit: (x, y, m = 0) => boxes.some((b) => x > b.left - m && x < b.right + m && y > b.top - m && y < b.bottom + m),
+    };
+  }
+  // el jefe usa la franja de debajo de la cabecera: avisos y carteles, después
+  const y0 = L.top + (s.devourer?.alive !== false && s.devourer ? 34 : 4);
+  L.noticeY = y0 + 14;
+  L.bannerY = L.noticeY + L.max * 30 + (H <= 500 ? 18 : 26);
+  return L;
+}
+// ETIQUETAS DEL MUNDO: se apuntan al dibujar cada cosa y se pintan al final; si dos chocan gana la más cercana,
+// y ninguna se mete bajo el HUD ni tapa tu nave
+const labels = [];
+function worldLabel(ctx, z, text, x, y) { labels.push({ z, text, x, y, color: ctx.fillStyle, font: ctx.font, a: ctx.globalAlpha }); }
+export function placeLabels(list, blocked, W) {
+  const out = [];
+  for (const l of [...list].sort((a, b) => a.z - b.z)) {
+    const r = { left: l.x - l.w / 2 - 3, right: l.x + l.w / 2 + 3, top: l.y - 11, bottom: l.y + 4 };
+    if (r.right < 0 || r.left > W) continue;
+    const over = (b) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+    if (blocked.some(over) || out.some((o) => over(o.r))) continue;
+    out.push({ ...l, r });
+  }
+  return out;
+}
+function drawLabels(ctx, L, W) {
+  for (const l of labels) { ctx.font = l.font; l.w = ctx.measureText(l.text).width; }
+  ctx.save();
+  ctx.textAlign = 'center';
+  for (const l of placeLabels(labels, [...L.boxes, { left: W / 2 - 42, right: W / 2 + 42, top: G.H * 0.55, bottom: G.H * 0.61 }], W)) {
+    ctx.globalAlpha = l.a;
+    ctx.font = l.font;
+    ctx.fillStyle = l.color;
+    ctx.fillText(l.text, l.x, l.y);
+  }
+  ctx.restore();
+}
+// VELOCIDAD DE VIAJE: rayas que salen del centro (más largas cuanto más rápido)
+function speedLines(ctx, k, W, H) {
+  if (save.settings.motion === false) return;
+  const p = Math.min(1, (k - 1.3) / 2.7), cx = W / 2, cy = H * 0.46, far = Math.hypot(W, H) / 2;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.399, u = (G.realTime * (0.6 + 0.9 * p) + i * 0.37) % 1, r0 = far * (0.28 + 0.72 * u);
+    ctx.strokeStyle = `rgba(125,249,255,${(0.1 + 0.35 * p) * u})`;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * (r0 + 14 + 60 * p), cy + Math.sin(a) * (r0 + 14 + 60 * p));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+// INTERDICCIÓN: el túnel, el punto de escape, tu mira, el tirón que viene y las dos barras
+function drawInterdict(ctx, it, W, H) {
+  const cx = W / 2, cy = H * 0.47, S = Math.min(W * 0.42, H * 0.32), t = G.realTime;
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,0,16,.78)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 7; i++) {
+    const u = ((t * 0.5 + i / 7) % 1), r = S * (0.15 + 1.5 * u * u);
+    ctx.strokeStyle = `rgba(255,45,85,${0.35 * (1 - u)})`;
+    ctx.beginPath(); ctx.arc(cx + Math.sin(t * 2 + i) * 5, cy, r, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.25)';
+  ctx.beginPath(); ctx.arc(cx, cy, S * 1.04, 0, Math.PI * 2); ctx.stroke();
+  // punto de escape
+  const tx = cx + it.tx * S, ty = cy + it.ty * S, col = it.inside ? '#30d158' : '#7dffb0';
+  ctx.fillStyle = it.inside ? 'rgba(48,209,88,.35)' : 'rgba(48,209,88,.14)';
+  ctx.strokeStyle = col;
+  ctx.lineWidth = it.inside ? 4 : 2.5;
+  ctx.beginPath(); ctx.arc(tx, ty, it.R * S, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // tu mira
+  const x = cx + it.x * S, y = cy + it.y * S;
+  ctx.strokeStyle = it.inside ? '#ffffff' : '#ff9f0a';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.moveTo(x - 20, y); ctx.lineTo(x - 6, y); ctx.moveTo(x + 6, y); ctx.lineTo(x + 20, y); ctx.moveTo(x, y - 20); ctx.lineTo(x, y - 6); ctx.moveTo(x, y + 6); ctx.lineTo(x, y + 20); ctx.stroke();
+  // TIRÓN que viene
+  if (it.tug) {
+    ctx.save();
+    ctx.translate(x + it.tug.x * 44, y + it.tug.y * 44);
+    ctx.rotate(Math.atan2(it.tug.y, it.tug.x));
+    ctx.fillStyle = Math.floor(t * 16) % 2 ? '#ff2d55' : '#ffffff';
+    ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-8, 13); ctx.lineTo(-2, 0); ctx.lineTo(-8, -13); ctx.fill();
+    ctx.restore();
+  }
+  // barras
+  const w = Math.min(300, W - 60), bx = cx - w / 2, by = Math.min(H - 64, cy + S * 1.04 + 34);
+  const bar = (yy, k, c, name) => {
+    ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(bx, yy, w, 9);
+    ctx.fillStyle = c; ctx.fillRect(bx, yy, w * Math.max(0, Math.min(1, k)), 9);
+    ctx.fillStyle = '#fff'; ctx.font = 'italic 900 12px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(name, bx, yy - 5);
+  };
+  bar(by, it.hold, '#30d158', '🌀 ESCAPE');
+  bar(by + 32, it.grip, it.grip > 0.7 && Math.floor(t * 8) % 2 ? '#ffffff' : '#ff2d55', '🧲 ENGANCHE');
+  ctx.restore();
+}
+
 export function renderSpace(dt) {
   const ctx = getCtx();
   const s = G.space;
@@ -326,7 +455,7 @@ export function renderSpace(dt) {
       ctx.fillStyle = '#30d158';
       ctx.font = 'italic 900 12px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(`🏗️ ${op.name}`, c.x, c.y - op.r * c.s * 1.6 - 8);
+      worldLabel(ctx, c.z, `🏗️ ${op.name}`, c.x, c.y - op.r * c.s * 1.6 - 8);
     } });
   }
 
@@ -377,7 +506,7 @@ export function renderSpace(dt) {
     const K = TRAFFIC_KINDS[n.kind], d = dist(n.pos, sh.pos);
     draws.push({ z: p.z, fn: () => {
       drawMesh3D(ctx, cam, K.mesh, n.pos, n.yaw, 0, K.size, K.pal, false);
-      if (d < 600) { ctx.fillStyle = K.pal.edge; ctx.font = 'italic 900 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(`${n.escort ? '🛡️ ' : n.angry ? '🎯 ' : ''}${K.icon} ${n.name}`, p.x, p.y - (p.s * K.size * 2.4 + 10)); }
+      if (d < 600) { ctx.fillStyle = K.pal.edge; ctx.font = 'italic 900 12px system-ui'; ctx.textAlign = 'center'; worldLabel(ctx, p.z, `${n.escort ? '🛡️ ' : n.angry ? '🎯 ' : ''}${K.icon} ${n.name}`, p.x, p.y - (p.s * K.size * 2.4 + 10)); }
     } });
   }
   for (const tr of s.tracers || []) {
@@ -430,7 +559,7 @@ export function renderSpace(dt) {
           ctx.fillStyle = pr.elite ? '#ffd60a' : pr.name ? '#ff9f0a' : '#ffe600';
           ctx.font = 'italic 900 11px system-ui';
           ctx.textAlign = 'center';
-          ctx.fillText(pr.caller ? '📡 PIDE REFUERZOS' : pr.name ? (pr.story || pr.elite || pr.hunter || pr.smuggler ? pr.name : `🎯 ${pr.name}`) : '☠ JEFE PIRATA', p.x, p.y - p.s * size * 1.4 - 14);
+          worldLabel(ctx, p.z, pr.caller ? '📡 PIDE REFUERZOS' : pr.name ? (pr.story || pr.elite || pr.hunter || pr.smuggler ? pr.name : `🎯 ${pr.name}`) : '☠ JEFE PIRATA', p.x, p.y - p.s * size * 1.4 - 14);
         }
       }
     } });
@@ -494,7 +623,7 @@ export function renderSpace(dt) {
       ctx.fillStyle = '#ffd60a';
       ctx.font = 'italic 900 11px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText('🪦 TU PECIO', p.x, p.y - r - 6);
+      worldLabel(ctx, p.z, '🪦 TU PECIO', p.x, p.y - r - 6);
     } });
   }
   // INHIBIDOR: su campo (dentro no hay impulso ni salto)
@@ -583,7 +712,7 @@ export function renderSpace(dt) {
       ctx.fillStyle = col;
       ctx.font = 'italic 900 12px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(`🌀 ${gt.name}${open ? '' : ` · 🔒 Salto ${jumpNeeded(GAL[gt.to])}`}`, c.x, c.y - gt.r * c.s - 10);
+      worldLabel(ctx, c.z, `🌀 ${gt.name}${open ? '' : ` · 🔒 Salto ${jumpNeeded(GAL[gt.to])}`}`, c.x, c.y - gt.r * c.s - 10);
     } });
   }
 
@@ -638,7 +767,7 @@ export function renderSpace(dt) {
         ctx.fillStyle = K.color;
         ctx.font = 'italic 900 12px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText(`${K.icon} ${K.name} · ${Math.round(dist(poi.pos, sh.pos))} m`, p.x, p.y - R - 10);
+        worldLabel(ctx, p.z, `${K.icon} ${K.name} · ${Math.round(dist(poi.pos, sh.pos))} m`, p.x, p.y - R - 10);
         if (s.scanning === poi) {
           ctx.strokeStyle = '#ffe600';
           ctx.lineWidth = 4;
@@ -681,7 +810,7 @@ export function renderSpace(dt) {
         ctx.fillStyle = '#30d158';
         ctx.font = 'italic 900 11px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('🛡️ CARGUERO', p.x, p.y - p.s * 18 - 16);
+        worldLabel(ctx, p.z, '🛡️ CARGUERO', p.x, p.y - p.s * 18 - 16);
       } });
     }
   }
@@ -705,7 +834,7 @@ export function renderSpace(dt) {
       ctx.fillStyle = '#ffe600';
       ctx.font = 'italic 900 11px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText('🎈 SEÑUELO', p.x, p.y - size);
+      worldLabel(ctx, p.z, '🎈 SEÑUELO', p.x, p.y - size);
     } });
   }
   // BALIZA de la campaña de facción (dorada)
@@ -725,7 +854,7 @@ export function renderSpace(dt) {
       ctx.fillStyle = '#ffd60a';
       ctx.font = 'italic 900 12px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(`⚑ ENCARGO${s.campT > 0 ? ` ${Math.round((s.campT / 2) * 100)}%` : ''}`, p.x, p.y - R * 2.6);
+      worldLabel(ctx, p.z, `⚑ ENCARGO${s.campT > 0 ? ` ${Math.round((s.campT / 2) * 100)}%` : ''}`, p.x, p.y - R * 2.6);
     } });
   }
   // BALIZA de la historia
@@ -747,7 +876,7 @@ export function renderSpace(dt) {
       ctx.fillStyle = '#bf5af2';
       ctx.font = 'italic 900 12px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillText(`📡 BALIZA${s.markerT > 0 ? ` ${Math.round((s.markerT / 2) * 100)}%` : ''}`, p.x, p.y - R * 2.6);
+      worldLabel(ctx, p.z, `📡 BALIZA${s.markerT > 0 ? ` ${Math.round((s.markerT / 2) * 100)}%` : ''}`, p.x, p.y - R * 2.6);
     } });
   }
   // EL DEVORADOR DE ESTRELLAS
@@ -833,14 +962,14 @@ export function renderSpace(dt) {
         ctx.fillStyle = bc;
         ctx.font = 'italic 900 12px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText(b.nest ? '🐝 NIDO DEL ENJAMBRE' : '🏴‍☠️ BASE PIRATA', p.x, p.y - p.s * 50 - 18);
+        worldLabel(ctx, p.z, b.nest ? '🐝 NIDO DEL ENJAMBRE' : '🏴‍☠️ BASE PIRATA', p.x, p.y - p.s * 50 - 18);
       } });
     }
   }
   // SUCESOS: cápsula, convoy y agujero de gusano
   const ev = s.event;
   if (ev && !ev.done) {
-    const label = (p, text, col, dy) => { ctx.fillStyle = col; ctx.font = 'italic 900 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(text, p.x, p.y - dy); };
+    const label = (p, text, col, dy) => { ctx.fillStyle = col; ctx.font = 'italic 900 12px system-ui'; ctx.textAlign = 'center'; worldLabel(ctx, p.z, text, p.x, p.y - dy); };
     if (ev.kind === 'rescue' && !ev.held) {
       const p = project(cam, ev.pod.pos, 1);
       if (p) draws.push({ z: p.z, fn: () => {
@@ -1004,8 +1133,11 @@ export function renderSpace(dt) {
     } });
   }
 
+  const L = spaceLayout(s, W, H);
+  labels.length = 0;
   draws.sort((a, b) => b.z - a.z);
   for (const d of draws) d.fn();
+  drawLabels(ctx, L, W);
 
   // SALTO: túnel de hiperespacio
   if (s.jumpT > 0) {
@@ -1030,7 +1162,7 @@ export function renderSpace(dt) {
   // brújula: flecha hacia el objetivo actual
   if (s.target && s.jumpT <= 0) {
     const tp = project(cam, s.target, 1);
-    const onScreen = tp && tp.x > 30 && tp.x < W - 30 && tp.y > 90 && tp.y < H - 120;
+    const onScreen = tp && tp.x > 30 && tp.x < W - 30 && tp.y > L.top + 34 && tp.y < L.bottom - 16 && !L.hit(tp.x, tp.y, 18);
     const dd = Math.round(dist(s.target, sh.pos));
     ctx.fillStyle = '#ffe600';
     ctx.strokeStyle = '#ffe600';
@@ -1048,8 +1180,8 @@ export function renderSpace(dt) {
       const x = rel.x * cam.r.x + rel.y * cam.r.y + rel.z * cam.r.z;
       const y = rel.x * cam.u.x + rel.y * cam.u.y + rel.z * cam.u.z;
       const ang = Math.atan2(-y, x);
-      const R = Math.min(W, H) * 0.36;
-      const ax = W / 2 + Math.cos(ang) * R, ay = H * 0.52 + Math.sin(ang) * R;
+      const R = Math.min(W, L.bottom - L.top) * 0.32;
+      const ax = W / 2 + Math.cos(ang) * R, ay = Math.max(L.top + 36, Math.min(L.bottom - 20, H * 0.5 + Math.sin(ang) * R));
       ctx.save();
       ctx.translate(ax, ay);
       ctx.rotate(ang);
@@ -1063,7 +1195,7 @@ export function renderSpace(dt) {
 
   // vida del DEVORADOR arriba, como en un jefe de verdad
   if (s.devourer) {
-    const d = s.devourer, w = Math.min(320, W - 110), x = (W - 70 - w) / 2, y = 132; // bajo el objetivo, aunque ocupe 2 líneas
+    const d = s.devourer, w = Math.min(320, W - 110), x = (W - 70 - w) / 2, y = L.top + 16; // bajo la cabecera, mida lo que mida
     ctx.fillStyle = 'rgba(0,0,0,.6)';
     ctx.fillRect(x, y, w, 10);
     ctx.fillStyle = d.phase === 1 ? '#7a5cff' : d.phase === 2 ? '#ff9f0a' : '#ff2d55';
@@ -1073,6 +1205,9 @@ export function renderSpace(dt) {
     ctx.textAlign = 'center';
     ctx.fillText(`🌑 ${d.name || 'EL DEVORADOR DE ESTRELLAS'} · ${d.phase === 1 ? `ojos ${d.eyes.filter((e) => e.alive).length}/${d.eyes.length}` : d.phase === 2 ? 'NÚCLEO' : 'FURIA'}`, x + w / 2, y - 6);
   }
+
+  if ((s.cruiseK || 1) > 1.3 && s.jumpT <= 0) speedLines(ctx, s.cruiseK, W, H);
+  if (s.interdict) drawInterdict(ctx, s.interdict, W, H);
 
   // VISOR DE MISIL: rombo que se cierra sobre el blanco; rojo = FIJADO
   if (s.lock?.ref) {
@@ -1097,7 +1232,7 @@ export function renderSpace(dt) {
 
   fx.draw(ctx);
   fx.drawTexts(ctx, 0);
-  fx.drawBanners(ctx, W, H);
+  fx.drawBanners(ctx, W, H, { bannerY: L.bannerY, noticeY: L.noticeY, stack: true, max: L.max });
 
   if (G.debug) {
     fpsAcc += dt; fpsFrames++;

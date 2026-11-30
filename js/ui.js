@@ -27,7 +27,6 @@ import { TIPS, tipSeen, markTip, resetTips } from './tips.js';
 import { threatTier } from './galaxyThreat.js';
 import { streakWord, STREAK, SURGE } from './galaxyCombat.js';
 import { DIFFS, diffOf } from './galaxyRisk.js';
-import { INTERDICT } from './galaxyContacts.js';
 import { MEDALS as INC_MEDALS, WAVES, themeOf } from './galaxyIncursion.js';
 import { ENEMY_KINDS } from './galaxyEvents.js';
 const themeName = (k) => `día del ${(ENEMY_KINDS[k]?.name || k).toLowerCase()}`;
@@ -1769,7 +1768,6 @@ export const ui = {
       const sk = $h('shStreak');
       const itemsOpen = !$h('itemBar').classList.contains('hidden');
       tgl(sk, 'hidden', cb.streak < 2 || itemsOpen);
-      tgl(sk, 'low', !!s.devourer);
       if (cb.streak >= 2) {
         setEl(sk.children[0], `x${cb.streak}`);
         setEl(sk.children[1], streakWord(cb.streak) || 'RACHA');
@@ -1783,12 +1781,12 @@ export const ui = {
       tgl(sb, 'on', on);
       tgl(hud, 'surging', on);
     }
-    // SUPERCRUCERO e INTERDICCIÓN
+    // VELOCIDAD DE VIAJE (la racha manda en la ranura) e INTERDICCIÓN (minijuego: solo pausa e impulso)
     const cr = $h('shCruise'), k = s.cruiseK || 1, it = s.interdict;
-    tgl(cr, 'hidden', (!it && k < 1.3) || !$h('itemBar').classList.contains('hidden'));
-    tgl(cr, 'alert', !!it);
-    if (it) setEl(cr, `⚠️ INTERDICCIÓN · ¡toca 🔫! ${it.taps}/${INTERDICT.taps}`);
-    else if (k >= 1.3) setEl(cr, `🌠 SUPERCRUCERO ×${k.toFixed(1)}`);
+    tgl(cr, 'hidden', k < 1.3 || cb?.streak >= 2 || !$h('itemBar').classList.contains('hidden'));
+    if (k >= 1.3) setEl(cr, `🌠 VELOCIDAD DE VIAJE ×${k.toFixed(1)}`);
+    tgl(hud, 'interdict', !!it);
+    tgl($h('btnBoost'), 'used', !!it && !it.boost);
     tgl($h('btnDock'), 'hidden', !s.canDock);
     tgl($h('btnBoost'), 'cool', s.ship.boostCd > 0);
     tgl($h('shHint'), 'hidden', s.t > 8 || tipSeen(save, 'galaxy'));

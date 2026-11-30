@@ -574,8 +574,10 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   background: linear-gradient(120deg, rgba(0,229,255,.25), rgba(191,90,242,.3)); box-shadow: 0 0 26px rgba(125,249,255,.5), inset 0 0 18px rgba(191,90,242,.35); }
 #spaceHud { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
 #spaceHud button { pointer-events: auto; }
-.sh-top { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 12px; right: 60px; display: flex; justify-content: space-between; gap: 10px; }
-.sh-bars { display: flex; flex-direction: column; gap: 4px; width: 46%; }
+.sh-head { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 12px; right: 66px; display: flex; flex-direction: column; gap: 6px; }
+.sh-top { display: flex; justify-content: space-between; gap: 12px; }
+.sh-info { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; flex: none; max-width: 56%; }
+.sh-bars { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-width: 0; max-width: 190px; }
 .sh-bar { position: relative; height: 7px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
 .sh-bar i { position: absolute; inset: 0; transform-origin: left; }
 .sh-bar.shield i { background: #7df9ff; box-shadow: 0 0 6px #7df9ff; }
@@ -583,8 +585,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .sh-bar.cargo { flex: 1; }
 .sh-bar.cargo i { background: #ffe600; }
 .sh-cargo { display: flex; align-items: center; gap: 6px; font: 800 11px var(--font); }
-.sh-cred { font: italic 900 18px var(--font); color: var(--yellow); text-shadow: 0 0 8px var(--yellow); }
-.sh-obj { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 12px; right: 58px; text-align: center; font: 800 13px var(--font); color: var(--yellow);
+.sh-cred { white-space: nowrap; font: italic 900 18px var(--font); color: var(--yellow); text-shadow: 0 0 8px var(--yellow); }
+.sh-obj { text-align: center; font: 800 13px var(--font); color: var(--yellow);
   text-shadow: 0 1px 4px #000; }
 #spacePause { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 12px; width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.4); color: #fff; }
 #btnFire { position: absolute; right: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); width: 84px; height: 84px; border-radius: 50%; font-size: 32px;
@@ -593,11 +595,15 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 #btnBoost { position: absolute; right: 116px; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); width: 60px; height: 60px; border-radius: 50%; font-size: 24px;
   border: 2px solid var(--cyan); background: rgba(0,229,255,.18); color: #fff; touch-action: none; }
 #btnBoost.cool { opacity: .4; }
-#btnDock { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 262px); transform: translateX(-50%); padding: 14px 22px; border-radius: 14px;
-  border: 2px solid #30d158; background: rgba(48,209,88,.25); color: #fff; font: italic 900 18px var(--font); box-shadow: 0 0 20px rgba(48,209,88,.6); animation: glowPulse 1.2s infinite; }
+/* ACCIONES (orbitar, comerciar, atracar): una fila entre la nave y los mandos, nunca encima de la nave */
+.sh-acts { position: absolute; left: 70px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 186px); display: flex; justify-content: center; gap: 8px; }
+.sh-acts button { flex: 0 1 auto; min-height: 48px; white-space: nowrap; }
+#btnDock { padding: 10px 16px; border-radius: 14px;
+  border: 2px solid #30d158; background: rgba(48,209,88,.25); color: #fff; font: italic 900 16px var(--font); box-shadow: 0 0 20px rgba(48,209,88,.6); animation: glowPulse 1.2s infinite; }
 #btnDock.hidden { display: none; }
-.sh-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 196px); padding: 0 70px; left: 0; right: 0; text-align: center; font: 800 13px var(--font); color: #fff; opacity: .8; }
-.sh-hint.hidden { display: none; }
+.sh-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 188px); left: 72px; right: 24px; text-align: center; font: 800 13px var(--font); color: #fff; opacity: .8; }
+/* (con una acción a la vista, la chuleta le deja el sitio) */
+.sh-hint.hidden, .sh-acts:has(button:not(.hidden)) ~ .sh-hint { display: none; }
 .st-title { font-size: 24px; text-align: center; }
 .st-block { width: min(420px, 100%); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--panel); border: 1px solid rgba(255,255,255,.12); }
 .st-block.hidden { display: none; }
@@ -626,13 +632,14 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 #btnSurge.half { border-color: rgba(255,43,214,.9); }
 #btnSurge.ready { border-color: #ff2bd6; box-shadow: 0 0 18px #ff2bd6; animation: breathe 0.8s infinite; }
 #btnSurge.on { border-color: #fff; box-shadow: 0 0 22px #ff2bd6; }
-.sh-streak { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 116px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none;
+.sh-slot { display: flex; justify-content: center; min-height: 0; }
+.sh-streak { display: flex; flex-direction: column; align-items: center; pointer-events: none;
   font: italic 900 22px var(--font); color: var(--yellow); text-shadow: 0 0 10px rgba(255,230,0,.7); }
 .sh-streak small { font-size: 10px; letter-spacing: 2px; color: #fff; }
 .sh-streak i { display: block; width: 60px; height: 3px; margin-top: 2px; background: var(--yellow); transform-origin: left; }
 .sh-streak.hidden { display: none; }
 #spaceHud.surging .sh-bar.heat i { background: #ff2bd6; }
-.sh-sys { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 36px); right: 60px; text-align: right; font: italic 900 11px var(--font); color: var(--muted); letter-spacing: 1px; }
+.sh-sys { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font: italic 900 11px var(--font); color: var(--muted); letter-spacing: 1px; }
 #btnGalMap { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 54px); right: 12px; width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.4); font-size: 18px; }
 .st-buy { display: flex; flex-direction: column; gap: 6px; }
 .st-buy small { color: var(--muted); font-size: 12px; }
@@ -828,8 +835,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 #btnMissile b { position: absolute; right: -4px; top: -4px; min-width: 20px; padding: 1px 4px; border-radius: 10px; background: #ffe600; color: #000; font: 900 11px var(--font); }
 #btnMissile.lock { border-color: #ff2d55; background: rgba(255,45,85,.35); box-shadow: 0 0 16px rgba(255,45,85,.7); }
 #btnMissile.hidden, #btnAct.hidden { display: none; }
-#btnAct { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 262px); transform: translateX(-50%); padding: 12px 20px; border-radius: 14px;
-  border: 2px solid #ffe600; background: rgba(255,230,0,.2); color: #fff; font: italic 900 17px var(--font); box-shadow: 0 0 18px rgba(255,230,0,.5); }
+#btnAct { padding: 10px 16px; border-radius: 14px;
+  border: 2px solid #ffe600; background: rgba(255,230,0,.2); color: #fff; font: italic 900 16px var(--font); box-shadow: 0 0 18px rgba(255,230,0,.5); }
 .planet-info { width: min(420px, 100%); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; }
 .planet-info h3 { margin: 0; font: italic 900 26px var(--font); }
 .planet-info p { margin: 0; color: #ddd; }
@@ -1208,15 +1215,13 @@ body.in-settings #hud, body.in-settings #spaceHud, body.in-settings #arenaHud, b
 /* GALAXIA: dificultad en Ajustes */
 #btnGalDiff b em { font-style: normal; color: var(--cyan); }
 #btnGalDiff small { grid-column: 2 / 4; color: var(--muted); font-size: 11px; text-align: left; line-height: 1.3; }
-.sh-cruise { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 170px); left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 12px; pointer-events: none;
+.sh-cruise { padding: 4px 12px; border-radius: 12px; pointer-events: none;
   font: italic 900 12px var(--font); letter-spacing: 1px; color: #7df9ff; background: rgba(0,0,0,.45); border: 1px solid rgba(125,249,255,.5); white-space: nowrap; }
-.sh-cruise.alert { color: #fff; background: rgba(255,45,85,.6); border-color: #ff2d55; font-size: 14px; animation: blink .5s infinite; }
 .sh-cruise.hidden { display: none; }
 .st-cargo em.sat.up { color: #30d158; }
 .st-inc { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .st-inc #btnIncursion { background: linear-gradient(90deg, #ff2bd6, #bf5af2); color: #fff; }
 .st-inc small { color: var(--muted); font-size: 12px; text-align: center; }
-.sh-streak.low { top: calc(env(safe-area-inset-top, 0px) + 150px); }
 .sh-obj { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* GALAXIA: pantalla de entrada */
@@ -1266,16 +1271,14 @@ body.in-settings #hud, body.in-settings #spaceHud, body.in-settings #arenaHud, b
 /* HUD: nada por debajo de 12 px */
 .sh-streak small, .item-bar .ib small, .pc-btn small, .loot-vs small, .pg-row i { font-size: var(--fs-xs); }
 #btnSurge .pct { font-size: 11px; }
-/* el botón de contexto (ORBITAR, COMERCIAR) nunca encima de ATRACAR */
-#btnAct { bottom: calc(env(safe-area-inset-bottom, 0px) + 320px); }
 /* botones de alabeo ocultables (el doble toque ya hace el tonel) */
 body.no-roll .roll-btn { display: none; }
 /* TAMAÑO DE TEXTO de los menús */
 body.text-s .overlay { zoom: .92; }
 body.text-l .overlay { zoom: 1.12; }
 /* y también los HUD de la partida (lo que se lee, no los botones grandes) */
-body.text-s .pc-top, body.text-s .sh-top { zoom: .92; }
-body.text-l .pc-top, body.text-l .sh-top { zoom: 1.12; }
+body.text-s .pc-top, body.text-s .sh-top, body.text-s .sh-obj { zoom: .92; }
+body.text-l .pc-top, body.text-l .sh-top, body.text-l .sh-obj { zoom: 1.06; }
 /* bloqueado: candado y borde discontinuo, sin apagar el texto */
 .item.locked, .sector.locked { border-style: dashed; }
 /* AJUSTES por grupos */
@@ -1372,6 +1375,24 @@ body.booting .hub-games, body.booting .hub-stats, body.booting .mission-chip { p
 .paint-dot { display: inline-block; width: 26px; height: 26px; border-radius: 50%; border: 3px solid; }
 .st-warn { display: block; margin-top: 6px; color: var(--danger); font-weight: 800; }
 
+/* GALAXIA en pantallas bajas (apaisado): los botones de arriba en fila y las acciones abajo, entre la palanca y los mandos */
+@media (max-height: 500px) {
+  .sh-head { right: 268px; }
+  #btnGalMap { top: calc(env(safe-area-inset-top, 0px) + 10px); right: 62px; }
+  #btnInv { top: calc(env(safe-area-inset-top, 0px) + 10px); right: 112px; }
+  #btnItems { top: calc(env(safe-area-inset-top, 0px) + 10px); right: 162px; }
+  .item-bar { top: calc(env(safe-area-inset-top, 0px) + 62px); right: 12px; }
+  .sh-acts { left: 74px; right: 254px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
+  .sh-hint { bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); left: 74px; right: 254px; }
+  .sh-obj { margin-left: 64px; -webkit-line-clamp: 1; }
+  .thr-track, .throttle input { height: 118px; }
+  .throttle { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  .sh-streak { flex-direction: row; align-items: center; gap: 8px; }
+}
+/* INTERDICCIÓN: en el minijuego solo quedan la pausa y el impulso */
+#spaceHud.interdict > :not(#spacePause):not(#btnBoost) { visibility: hidden; }
+#spaceHud.interdict #btnBoost { right: 24px; width: 76px; height: 76px; }
+#spaceHud.interdict #btnBoost.used { opacity: .3; }
 /* PORTADA: el primer toque enciende la música */
 #splash { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; cursor: pointer;
   background: radial-gradient(circle at 50% 42%, #2a0a52, #07010f 70%); transition: opacity .4s; }
