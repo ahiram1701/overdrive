@@ -83,6 +83,8 @@ function show(id) {
     if (BACK[id] && !pushed) { history.pushState({ overdrive: 1 }, ''); pushed = true; } else if (id !== null && !BACK[id] && pushed) { pushed = false; skipPop = true; history.back(); }
   } catch { /* sin historial: da igual */ }
   current = id;
+  // al salir de Ajustes por donde sea, los HUD de la partida vuelven a verse (si no, se volaba sin botones)
+  if (id !== 'settings') document.body.classList.remove('in-settings');
   if (id && !['play', 'arena', 'galaxy', 'pecio'].includes(G.mode)) {
     const sec = $(id), f = sec && (sec.querySelector('.scr-back') || sec.querySelector('button:not([disabled])'));
     if (f && document.activeElement?.closest?.('.overlay') !== sec) setTimeout(() => f.focus({ preventScroll: true }), 0);
@@ -501,7 +503,8 @@ export const ui = {
     tap($('tgLevel'), () => { save.settings.autoLevel = !save.settings.autoLevel; persist(); ui.syncToggles(); });
     tap($('btnGalDiff'), () => {
       // la dificultad se elige en UN sitio: el menú de Galaxia (en pleno viaje no, para no esquivar el coste de morir)
-      if (G.space) { toast('⚖️ La dificultad se elige en el menú de Galaxia, antes de despegar'); return; }
+      // (ni desde la pausa de otro juego: te sacaría de la partida)
+      if (G.space || ui._settingsBack === 'pause') { toast('⚖️ La dificultad se elige en el menú de Galaxia, antes de despegar'); return; }
       ui.showGalaxyHub();
     });
     tap($('btnResume'), () => {
@@ -518,10 +521,19 @@ export const ui = {
       setTimeout(() => { delete expQuit.dataset.sure; expQuit.textContent = '🏳️ ABANDONAR LA EXPEDICIÓN'; }, 3000);
     });
     BACK.expMap = () => expQuit.click();
-    tap($('btnQuit'), () => {
+    const quit = $('btnQuit');
+    tap(quit, () => {
       // en el sin fin (Arena o Pecios) ya habías ganado: salir cobra la partida en vez de tirarla
       if (G.mode === 'arenaPaused' && arenaQuitEndless()) return;
       if (G.mode === 'pecioPaused' && G.pecio?.endless) { G.mode = 'pecio'; ui.hideAll(); ui.showPecioHUD(true); pecioQuitEndless(); return; }
+      // salir tira la partida: pide un segundo toque (en la Galaxia no se pierde nada)
+      if (G.mode !== 'galaxyPaused' && !quit.dataset.sure) {
+        quit.dataset.sure = '1';
+        quit.textContent = '¿SEGURO? TOCA OTRA VEZ';
+        ui._quitT = setTimeout(ui.disarmQuit, 3000);
+        return;
+      }
+      ui.disarmQuit();
       if (G.space) leaveSpace(); musicStop(); G.arena = null; G.pecio = null; ui.showArenaHUD(false); ui.showPecioHUD(false); ui.showMenu();
     });
     tap($('pauseBtn'), () => ui.pause());
@@ -589,7 +601,6 @@ export const ui = {
   // de Ajustes a la pausa de la que viniste: la partida sigue pausada, tal cual
   backToPause() {
     ui._settingsBack = null;
-    document.body.classList.remove('in-settings');
     musicDuck(true);
     show('pause');
   },
@@ -620,7 +631,6 @@ export const ui = {
 
   showMenu() {
     G.timeWarp = 1; // (SOBRECARGA del Runner a medias: no se arrastra a otro juego)
-    document.body.classList.remove('in-settings');
     musicStart('menu'); // la canción tranquila del menú (si ya suena, sigue)
     G.mode = 'menu';
     G.run = null;
@@ -1250,7 +1260,7 @@ export const ui = {
       e.yaw = ui._expoOrb.yaw;
       const dpr = Math.min(devicePixelRatio || 1, 2);
       const W = cv.clientWidth || 360, H = cv.clientHeight || 400;
-      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       const c = cv.getContext('2d'), w = cv.width, h = cv.height;
       c.setTransform(1, 0, 0, 1, 0, 0);
       // sala: fondo, suelo con rejilla en perspectiva
@@ -2167,7 +2177,7 @@ export const ui = {
       }
       tap(b, () => {
         if (has) { equipGear(save, id); persist(); again(); return; }
-        if (!craft(save, id, disc)) { deny(b, `Faltan: ${ui.costText(cost)}`); return; }
+        if (!craft(save, id, disc)) { deny(b, lockF || `Faltan: ${cost}`); return; }
         persist();
         sfx.chest();
         progress('craft');
@@ -3170,7 +3180,15 @@ export const ui = {
     show('mods');
   },
 
+  // ABANDONAR vuelve a pedir los dos toques
+  disarmQuit() {
+    clearTimeout(ui._quitT);
+    delete $('btnQuit').dataset.sure;
+    $('btnQuit').textContent = 'ABANDONAR';
+  },
+
   pause() {
+    ui.disarmQuit();
     if (G.mode === 'pecio') {
       G.mode = 'pecioPaused';
       musicDuck(true);

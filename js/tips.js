@@ -17,6 +17,13 @@ export const TIPS = {
     ['guia', 'Recoge las gemas azules para subir de nivel y elegir mejoras. Un arma al máximo con su pasiva EVOLUCIONA.'],
     ['guia', 'Sobrevive 10:00: en el 5:00 y el 10:00 llega un jefe. Doble toque = DASH para salir de un apuro.'],
   ],
+  // (con otro nombre que el de antes: quien ya vio el viejo, que explicaba otros mandos, ve este)
+  pecioTwin: [
+    ['guia', 'PECIOS: vuelas por dentro del pecio. El pulgar IZQUIERDO mueve y el DERECHO apunta y dispara (en el PC, WASD y el ratón).'],
+    ['guia', '💨 ESQUIVE (o Espacio): un acelerón en el que nada te toca, y saltas los pozos. ⚡ es la habilidad de tu nave.'],
+    ['guia', 'Mira sus avisos: la línea roja de la torreta es por donde va a disparar (apártate), la bomba parpadea antes de estallar y el Escudo para lo que le llega de frente: rodéalo. Limpia cada sala y busca la escotilla ⬇️.'],
+  ],
+  // DISPARO AUTOMÁTICO (Ajustes)
   pecio: [
     ['guia', 'PECIOS: vuelas por dentro del pecio. Apoya el dedo y deslízalo: arriba avanzas, a los lados giras. Tu nave dispara SOLA al enemigo más cercano que vea.'],
     ['guia', '💨 ESQUIVE (o Espacio): un acelerón en el que nada te toca, y saltas los pozos. ⚡ es la habilidad de tu nave.'],

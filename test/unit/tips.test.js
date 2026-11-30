@@ -18,3 +18,10 @@ test('consejos: cada uno lo dice un personaje que existe, salen una vez y se pue
   resetTips(s);
   assert.equal(tipSeen(s, 'galaxy'), false);
 });
+
+test('consejos de Pecios: cada modo explica SUS mandos', () => {
+  const twin = TIPS.pecioTwin.map((x) => x[1]).join(' '), auto = TIPS.pecio.map((x) => x[1]).join(' ');
+  assert.match(twin, /DERECHO apunta y dispara/);
+  assert.doesNotMatch(twin, /dispara SOLA|a los lados giras/);
+  assert.match(auto, /dispara SOLA/);
+});
