@@ -29,7 +29,7 @@ import { piratesHeld, CAMPAIGNS, campaignEvent, activeCampaign, acceptCampaign, 
 import { eventFor, EVENTS, MISSILE, missileAmmo, missileDmg, steerMissile, lockStep, ENEMY_KINDS, enemyKind, planetInfo } from './galaxyEvents.js';
 import { attackTarget, spots, pickDiver, fireStep, inhibited, rareKind, wingsFor, stalkerVisible, FIRE_CONE, CALL_TIME, CALL_ADDS } from './galaxyTactics.js';
 import { diffOf, towFee, respawnHull, pirateMul, matsLost, makeWreck, wreckExpired, wreckJumpsLeft, recoverWreck, WRECK_R, juicyChance, wantedBonus } from './galaxyRisk.js';
-import { CONTACTS, CONTACT_LIFE, nextContactDelay, pickContact, trapChance, contactReward, RINGS, ringPath, ringPay, CRUISE, cruiseStep, INTERDICT, interdictChance } from './galaxyContacts.js';
+import { CONTACTS, CONTACT_LIFE, nextContactDelay, pickContact, trapChance, contactReward, RINGS, ringPath, ringPay, CRUISE, CRUISE_WHY, cruiseBlock, cruiseStep, INTERDICT, interdictChance, newInterdict, interdictStep, interdictBoost } from './galaxyContacts.js';
 import { WAVES, ARENA_R, WAVE_PAUSE, wavesFor, killScore, waveBonus, creditsFor, recordRun } from './galaxyIncursion.js';
 import { newCombat, bumpStreak, breakStreak, streakMul, addSurge, startSurge, surgeOn, tickCombat, SURGE, ROLL, rollCooldown, rollInvuln, HEAT, shotHeat, GEAR_HEAT, vent, AIM_CONE, BOLT_SPEED, leadPos, GRAZE_R, SHIELD_DELAY } from './galaxyCombat.js';
 
@@ -687,6 +687,29 @@ function spawnHunters(s) {
   fx.banner('🚨 TE BUSCAN', `${'⭐'.repeat(stars(g))} · ${n} cazadores vienen a por ti`, '#ff2d55', true);
   sfx.alarm?.();
   if (stars(g) >= 5) progress('wanted5');
+}
+// INTERDICCIÓN: empieza el minijuego (con su propio azar: no mueve el resto de la partida)
+function startInterdict(s) {
+  s.interdict = newInterdict(stars(gal()), `${s.sysId}-${gal().jumps}`);
+  s.input = { x: 0, y: 0 };
+  ui.showTip?.('interdict');
+}
+export function debugInterdict(n = 3) {
+  const s = S(), gt = s.sys.gates.find((x) => x.to !== 0) || s.sys.gates[0];
+  Object.assign(s, { jumpT: 1.1, jumpTo: gt.to, interdict: newInterdict(n, 'debug') });
+}
+// te han enganchado: casco tocado (nunca mata), se pierde parte de la carga y llegas con cazadores
+function failInterdict(s) {
+  const g = gal(), max = stats().hull;
+  s.interdict = null;
+  s.interdictFail = true;
+  s.ship.hull = Math.min(s.ship.hull, Math.max(max * 0.1, s.ship.hull - max * INTERDICT.hull));
+  let lost = 0;
+  for (const [k, n] of Object.entries(g.cargo)) { const q = Math.ceil(n * INTERDICT.cargo); if (n > 0) { g.cargo[k] = n - q; lost += q; } }
+  fx.banner('⚠️ TE HAN ENGANCHADO', `casco dañado${lost ? ` · −${lost} de carga` : ''} · cazadores pegados`, '#ff2d55', true, 2.2);
+  fx.shake(16);
+  sfx.alarm();
+  persist();
 }
 // (debug y tests) un pirata de un tipo y rasgo concretos, delante de ti
 export function debugPirate(kind = null, trait = null, ahead = 220) {
@@ -1446,6 +1469,7 @@ export function leaveOrbit() {
 
 export function spaceBoost() {
   const s = S();
+  if (s?.interdict && G.mode === 'galaxy') { if (interdictBoost(s.interdict)) { sfx.dash(); fx.vibe(20); fx.shake(6); } return; }
   if (!s || G.mode !== 'galaxy' || s.ship.boostCd > 0) return;
   if (s.inhibited) { fx.notice('🧲 Un INHIBIDOR cerca anula el impulso: derríbalo', '#bf5af2'); sfx.bump(); return; }
   s.ship.boostT = 1.6;
@@ -1881,7 +1905,7 @@ function startContact(s, kind) {
   const pos = add(add(sh.pos, scale(f, 650)), scale(r, s.rng.range(-250, 250)));
   const c = { kind, pos, t: 0 };
   s.contact = c;
-  if (s.cruiseK > 1.2) fx.notice('🌠 Contacto: sales del supercrucero', '#7df9ff');
+  if (s.cruiseK > 1.2) fx.notice('🌠 Fin de la velocidad de viaje: hay un contacto', '#7df9ff');
   s.cruiseK = 1;
   const K = CONTACTS[kind];
   if (kind === 'distress') c.trap = s.rng.next() < trapChance(d);
@@ -2243,19 +2267,17 @@ export function updateSpace(dt) {
   // SALTO en curso: túnel de hiperespacio y aparición en el sistema nuevo
   if (s.jumpT > 0) {
     s.canDock = false; // en pleno salto no se atraca
-    // INTERDICCIÓN: te han enganchado en el túnel; forcejea (toca disparo) antes de que acabe
+    // INTERDICCIÓN: te han enganchado en el túnel; mantén la mira en el punto de escape (galaxyContacts.js)
     const it = s.interdict;
     if (it) {
-      it.t -= dt;
-      const pressed = s.firing && !s.firingWas;
-      s.firingWas = s.firing;
-      if (pressed) { it.taps++; sfx.bump(); fx.shake(5); fx.vibe(15); }
-      if (it.taps >= INTERDICT.taps) { s.interdict = null; fx.banner('🌀 ¡TE HAS SOLTADO!', 'sigues hacia tu destino', '#30d158'); sfx.od(); } else if (it.t <= 0) {
+      const was = it.inside, res = interdictStep(it, s.input, dt);
+      if (res === 'tug') { sfx.bump(); fx.shake(9); fx.vibe(30); } else if (it.inside && !was) sfx.ui();
+      if (res === 'win') {
         s.interdict = null;
-        s.interdictFail = true;
-        fx.banner('⚠️ INTERDICCIÓN', 'llegas con cazadores pegados', '#ff2d55', true);
-        sfx.alarm();
-      }
+        gal().wanted = Math.max(0, (gal().wanted || 0) - INTERDICT.wanted);
+        fx.banner('🌀 ¡TE HAS SOLTADO!', 'sigues hacia tu destino · te buscan un poco menos', '#30d158');
+        sfx.od();
+      } else if (res === 'lose') failInterdict(s);
       s.cam = chaseCam(s.cam, sh, dt, G.W || 375, G.H || 812);
       return;
     }
@@ -2302,15 +2324,17 @@ export function updateSpace(dt) {
   sh.throttle = Math.max(-0.4, Math.min(1, sh.throttle ?? 1));
   const turning = Math.min(1, Math.hypot(ix, iy));
   const thr = sh.boostT > 0 ? st.boost : sh.throttle;
-  // SUPERCRUCERO: motor a tope, sin virar fuerte, sin enemigos cerca ni inhibidor: hasta ×4
-  const cruiseOk = sh.throttle >= CRUISE.minThr && sh.boostT <= 0 && turning < 0.35 && !s.inhibited && !(sh.barrelT > 0)
-    && !s.pirates.some((p) => p.alive && p.aware && dist(p.pos, sh.pos) < CRUISE.clearR)
-    // se sale solo al llegar: cerca del destino, de la estación o dentro del cinturón (polvo)
-    && !(s.target && dist(s.target, sh.pos) < 450) && dist(sh.pos, s.sys.station.pos) > 600
-    && Math.abs(Math.hypot(sh.pos.x, sh.pos.z) - s.sys.beltR) > 220;
+  // VELOCIDAD DE VIAJE: motor a tope, sin virar fuerte, sin enemigos cerca ni inhibidor: hasta ×4.
+  // Se sale sola al llegar: cerca del destino, de la estación o dentro del cinturón (polvo)
+  const why = cruiseBlock({
+    throttle: sh.throttle, boost: sh.boostT > 0, turning, inhibited: s.inhibited, roll: sh.barrelT > 0,
+    enemy: s.pirates.some((p) => p.alive && p.aware && dist(p.pos, sh.pos) < CRUISE.clearR),
+    target: s.target ? dist(s.target, sh.pos) : Infinity, station: dist(sh.pos, s.sys.station.pos), belt: Math.abs(Math.hypot(sh.pos.x, sh.pos.z) - s.sys.beltR),
+  });
   const wasCruise = s.cruiseK || 1;
-  s.cruiseK = cruiseStep(wasCruise, dt, cruiseOk);
-  if (wasCruise > 2 && s.cruiseK === 1) { fx.notice('🌠 Fuera del supercrucero', '#b8c2cc', 0.9); fx.shake(4); }
+  s.cruiseK = cruiseStep(wasCruise, dt, !why);
+  if (wasCruise < 1.3 && s.cruiseK >= 1.3) ui.showTip?.('cruise');
+  if (wasCruise > 2 && s.cruiseK === 1) { fx.notice(`🌠 Fin de la velocidad de viaje: ${CRUISE_WHY[why]}`, '#b8c2cc', 1.8); fx.shake(4); }
   const want = st.speed * thr * (1 - 0.55 * turning) * s.cruiseK;
   // FRENADA SUAVE: al bajar (o al cambiar de sentido) la nave frena en ~0,4 s en vez de clavarse;
   // al acelerar responde al momento
@@ -2651,14 +2675,13 @@ export function updateSpace(dt) {
     s.cruiseK = 1;
     // muy buscado: te pueden sacar del hiperespacio
     if (gt.to !== 0 && s.rng.next() < interdictChance(stars(g))) {
-      s.interdict = { t: INTERDICT.time, taps: 0 };
-      s.firingWas = true; // hay que volver a pulsar
+      startInterdict(s);
     }
     // PEAJE de la puerta (si no te llega, te lo perdonan: nunca te quedas atrapado)
     const toll = Math.round(tollFor(to.danger) * Math.max(0.25, 1 - 0.15 * Math.max(0, (g.up.jump || 0) - 5)));
     if (g.credits >= toll) { g.credits -= toll; fx.notice(`🌀 Peaje −${toll} 💰`, '#b8c2cc'); } else fx.notice('🌀 Peaje perdonado (no te llegaba)', '#ff9f0a');
     fx.flash('#ffffff', 0.8);
-    if (s.interdict) fx.banner('⚠️ ¡INTERDICCIÓN!', '¡toca 🔫 sin parar para soltarte!', '#ff2d55', true);
+    if (s.interdict) fx.banner('⚠️ ¡INTERDICCIÓN!', 'mantén la mira en el punto de escape', '#ff2d55', true);
     else fx.banner('🌀 SALTO', `rumbo a ${to.name}`, '#7df9ff', true);
     sfx.od();
     break;

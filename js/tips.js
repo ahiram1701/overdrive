@@ -42,6 +42,8 @@ export const TIPS = {
     ['guia', 'Tu carga quedó en tu 🪦 PECIO, donde caíste. Vuelve a por ella antes de 3 saltos o la saquearán. Si prefieres jugar tranquilo, en Ajustes → Galaxia puedes elegir RELAJADO.'],
   ],
   sector: [['guia', 'La galaxia NO tiene fin. Cerca del borde de un sector aparece el siguiente: cada anillo más lejos de Origen es más peligroso… y lo paga todo mejor.']],
+  cruise: [['guia', 'VELOCIDAD DE VIAJE: con el motor a tope, en línea recta y sin enemigos cerca, tu nave acelera sola hasta ×4. Virar, un enemigo o llegar a tu destino la corta.']],
+  interdict: [['guia', '¡INTERDICCIÓN! Como te buscan, los cazadores te arrastran fuera del salto. Arrastra el dedo (o WASD) para mantener tu mira dentro del círculo verde: dentro subes el ESCAPE, fuera sube su ENGANCHE. Las flechas rojas avisan de un tirón y ⏩ te da UN empujón. Si te enganchan, llegas dañado y con cazadores.']],
   worldEvent: [['guia', 'La galaxia está viva: ofensivas piratas y el enjambre avanzan con cada salto. Míralo en 🎒 → NOTICIAS.']],
 };
 export const TIP_KEYS = Object.keys(TIPS);

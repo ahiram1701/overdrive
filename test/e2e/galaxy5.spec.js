@@ -184,7 +184,7 @@ test('ajustes: la dificultad de la Galaxia se ve y lleva a su menú, donde se el
 });
 
 // ---------- Viajes con vida ----------
-test('supercrucero: motor a tope y sin enemigos acelera hasta ×4; un contacto lo corta', async ({ page }) => {
+test('velocidad de viaje: motor a tope y sin enemigos acelera hasta ×4; un contacto lo corta', async ({ page }) => {
   const errors = trackErrors(page);
   await startGalaxy(page);
   const res = await page.evaluate(() => {
@@ -252,28 +252,45 @@ test('contactos: rescate, anillos y contenedor pagan; el contrabandista paga al 
   expect(errors).toEqual([]);
 });
 
-test('interdicción: forcejear tocando disparo te suelta; si no, llegas con cazadores', async ({ page }) => {
+test('interdicción: pilotando te sueltas y te buscan menos; sin hacer nada llegas dañado, con menos carga y cazadores', async ({ page }) => {
   const errors = trackErrors(page);
   await startGalaxy(page);
-  const res = await page.evaluate(() => {
-    const s = window.G.space;
-    window.G.god = true;
-    const jump = () => { s.jumpT = 1.1; s.jumpTo = s.sys.gates[0].to; s.interdict = { t: 3.2, taps: 0 }; s.firingWas = true; };
-    // 1) forcejear
-    jump();
-    for (let i = 0; i < 12; i++) { s.botFire = true; window.D.step(1 / 60, false); s.botFire = false; window.D.step(1 / 60, false); }
-    const escaped = s.interdict === null && !s.interdictFail;
+  const res = await page.evaluate(async () => {
+    const s = window.G.space, g = window.__save.galaxy;
+    window.G.god = window.G.manual = true;
+    g.wanted = 3;
+    // 1) un piloto perfecto
+    window.__interdict(3);
+    window.D.step(1 / 60);
+    for (let i = 0; i < 40 && getComputedStyle(document.getElementById('btnFire')).visibility !== 'hidden'; i++) await new Promise((r) => setTimeout(r, 50)); // (la visibilidad cambia en el fotograma siguiente)
+    const hudHidden = getComputedStyle(document.getElementById('btnFire')).visibility === 'hidden', boostOn = getComputedStyle(document.getElementById('btnBoost')).visibility === 'visible';
+    for (let i = 0; i < 900 && s.interdict; i++) {
+      const it = s.interdict, c = (v) => Math.max(-1, Math.min(1, v * 4));
+      s.input = { x: c(it.tx - it.x), y: c(it.ty - it.y) };
+      s.stick = true; // (el bucle no lo pisa con el teclado)
+      window.D.step(1 / 60, false);
+    }
+    const won = !s.interdict && !s.interdictFail, wanted = g.wanted;
+    s.stick = false; s.input = { x: 0, y: 0 };
     window.D.step(1.5, false);
     const n1 = s.pirates.filter((p) => p.hunter).length;
     // 2) no hacer nada
-    jump();
-    s.jumpTo = s.sys.gates.find((gt) => gt.to !== 0)?.to ?? s.jumpTo;
-    window.D.step(3.4, false);
+    g.wanted = 3;
+    g.cargo.iron = 10;
+    s.ship.hull = window.__spaceStats().hull;
+    window.__interdict(3);
+    for (let i = 0; i < 1300 && s.interdict; i++) window.D.step(1 / 60, false);
+    const hull = s.ship.hull / window.__spaceStats().hull, iron = g.cargo.iron;
     window.D.step(1.3, false);
-    return { escaped, n1, hunters: s.pirates.filter((p) => p.hunter).length, mode: window.G.mode };
+    return { hudHidden, boostOn, won, wanted, n1, hull, iron, hunters: s.pirates.filter((p) => p.hunter).length };
   });
-  expect(res.escaped).toBe(true);
+  expect(res.hudHidden).toBe(true);
+  expect(res.boostOn).toBe(true);
+  expect(res.won).toBe(true);
+  expect(res.wanted).toBeCloseTo(2.7, 5);
   expect(res.n1).toBe(0);
+  expect(res.hull).toBeCloseTo(0.75, 2);
+  expect(res.iron).toBe(9);
   expect(res.hunters).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
