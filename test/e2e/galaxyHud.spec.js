@@ -99,3 +99,20 @@ test('velocidad de viaje: al cortarse dice por qué', async ({ page }) => {
   expect(r.notices.some((n) => n.includes('bajaste el motor'))).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('galaxia: si la cabecera crece (sale la racha), los avisos bajan enseguida', async ({ page }) => {
+  await startGalaxy(page);
+  const r = await page.evaluate(async () => {
+    const G = window.G, s = G.space, wait = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    s.combat.streak = 0;
+    window.D.step(1 / 60);
+    await wait();
+    const y0 = s.layout.noticeY;
+    s.combat.streak = 9; s.combat.streakT = 3;
+    await wait();
+    const at = s.layout.at;
+    return { y0, y1: s.layout.noticeY, bottom: document.getElementById('shHead').getBoundingClientRect().bottom, dt: G.realTime - at };
+  });
+  expect(r.y1).toBeGreaterThan(r.y0 + 10);
+  expect(r.y1 - 13).toBeGreaterThanOrEqual(r.bottom);
+});

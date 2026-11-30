@@ -144,10 +144,19 @@ const KIND_PAL = {
 // DÓNDE SE PUEDE ESCRIBIR: bajo la cabecera y por encima de los mandos, medido del HUD de verdad (de vez en cuando:
 // leer el DOM en cada fotograma es caro)
 const HUD_SEL = '#shHead, #spacePause, #btnGalMap, #btnInv, #btnItems, #itemBar, #throttleBox, #btnFire, #btnBoost, #btnSurge, #btnMissile, .roll-btn, #btnDock, #btnAct';
+let hudDirty = false, hudWatch = null;
+// en cuanto la cabecera cambia de tamaño (sale la racha, el objetivo ocupa 2 líneas…) se vuelve a medir
+function watchHud() {
+  if (hudWatch || typeof ResizeObserver === 'undefined') return;
+  hudWatch = new ResizeObserver(() => { hudDirty = true; });
+  for (const id of ['shHead', 'itemBar', 'shActs']) hudWatch.observe(document.getElementById(id));
+}
 export function spaceLayout(s, W, H) {
+  watchHud();
   const now = G.realTime, key = `${W}x${H}`;
   let L = s.layout;
-  if (!L || L.key !== key || now - L.at > 0.25 || now < L.at) {
+  if (!L || hudDirty || L.key !== key || now - L.at > 0.25 || now < L.at) {
+    hudDirty = false;
     const boxes = [];
     let top = 84;
     if (typeof document !== 'undefined') {
