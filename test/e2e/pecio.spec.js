@@ -145,11 +145,11 @@ for (const vp of [{ width: 360, height: 640 }, { width: 375, height: 812 }]) {
       fx.notice('✔ Sala limpia · +1 ❤️');
       fx.notice('🗝️ +1 llave');
       fx.notice('🗝️ +1 llave'); // repetido: no se duplica
-      return { L, barBottom: bar.bottom, hearts: document.getElementById('pcHearts').textContent, notices: fx.noticeList, H: innerHeight };
+      return { L, map: s.mapBottom, barBottom: bar.bottom, hearts: document.getElementById('pcHearts').textContent, notices: fx.noticeList, H: innerHeight };
     });
     expect(r.hearts).toContain('9/12');
     expect(r.L.bannerY - 30).toBeGreaterThanOrEqual(r.barBottom); // la mitad de arriba del cartel, bajo la barra
-    expect(r.L.bannerY - 30).toBeGreaterThanOrEqual(64 + 90); // y bajo el minimapa
+    expect(r.L.bannerY - 30).toBeGreaterThanOrEqual(r.map); // y bajo el minimapa
     expect(r.L.noticeY).toBeGreaterThan(r.L.bannerY + 40); // los avisos, bajo el subtítulo del cartel
     expect(r.L.noticeY + 2 * 30).toBeLessThan(r.H * 0.6); // los 3 avisos caben antes de la nave
     expect(r.notices).toEqual(['✔ Sala limpia · +1 ❤️', '🗝️ +1 llave']);
@@ -435,3 +435,42 @@ test('pecios meta: cargamentos, profundidad, taller por ramas e inmersión del d
   expect(await page.evaluate(() => ({ d: window.G.pecio.daily, h: window.G.pecio.heat }))).toEqual({ d: true, h: 0 });
   expect(errors).toEqual([]);
 });
+
+// PAREDES: con la cámara elevada se ve el marco entero de la sala estés donde estés (antes, la pared del sur y los
+// bloques vistos por detrás no se dibujaban) y las salas sin visitar son sorpresa
+for (const vp of [{ width: 375, height: 812 }, { width: 360, height: 640 }, { width: 1280, height: 800 }]) {
+  test(`pecios: el marco de la sala se ve entero desde cualquier sitio (${vp.width}×${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    const errors = trackErrors(page);
+    await startPecio(page);
+    const r = await page.evaluate(async () => {
+      const { project } = await import('/js/space3d.js');
+      const { COLS, ROWS, wallTops } = await import('/js/pecio.js');
+      const G = window.G, s = G.pecio;
+      G.manual = true; G.god = true;
+      window.D.step(6); // (que pasen el fundido y el cartel de entrada)
+      const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+      const live = (await import('/js/pecio.js')).roomOf(s);
+      const bad = [], off = [];
+      for (const [x, y] of [[1.5, 1.5], [COLS - 1.5, 1.5], [1.5, ROWS - 1.5], [COLS - 1.5, ROWS - 1.5]]) {
+        Object.assign(s.player, { x, y, vel: 0 });
+        s.botInput = { abs: true, x: 0, y: 0, ax: 0, ay: 0, fire: false };
+        window.D.step(0.05);
+        const cam = s.topView;
+        for (const w of wallTops(live)) {
+          if (w.door) continue;
+          // (desplazado del centro para no caer justo en una raya)
+          const q = project(cam, { x: w.c + 0.5, y: 0.5, z: -w.r - 0.5 }, 0.05);
+          if (q.x < 0 || q.x > G.W || q.y < 0 || q.y > G.H) { off.push([w.c, w.r]); continue; }
+          const d = ctx.getImageData(Math.round((q.x * cv.width) / G.W), Math.round((q.y * cv.height) / G.H), 1, 1).data;
+          if (d[0] + d[1] + d[2] < 90) bad.push([x, y, w.c, w.r, d[0], d[1], d[2]]); // el suelo y el vacío son casi negros
+        }
+      }
+      return { bad, off, tops: wallTops(live).length };
+    });
+    expect(r.tops).toBeGreaterThan(30);
+    expect(r.off).toEqual([]);
+    expect(r.bad.length, JSON.stringify(r.bad.slice(0, 8))).toBeLessThanOrEqual(4); // (algún punto puede quedar bajo un botón dibujado o el minimapa)
+    expect(errors).toEqual([]);
+  });
+}
