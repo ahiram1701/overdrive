@@ -254,3 +254,21 @@ test('ABANDONAR sin segundo toque donde no se pierde nada: Galaxia y sin fin de 
   await expect(page.locator('#pecioEnd')).toBeVisible({ timeout: 15000 });
   expect(errors).toEqual([]);
 });
+
+test('estación: aguanta una letra más ancha (otras fuentes) sin salirse, con REPARAR a la vista', async ({ page }) => {
+  for (const w of [360, 375, 812]) {
+    await page.setViewportSize({ width: w, height: w === 812 ? 375 : 700 });
+    await boot(page);
+    await open(page, ['#btnGalaxy', '#btnGalGo']);
+    await page.waitForFunction(() => window.G.mode === 'galaxy');
+    await page.evaluate(() => { const sp = window.G.space; sp.ship.hull = 20; sp.ship.pos = { ...sp.sys.station.pos, y: sp.sys.station.pos.y + 40 }; window.D.step(0.3); document.getElementById('btnDock').click(); });
+    await expect(page.locator('#btnRepair')).toBeVisible();
+    await page.addStyleTag({ content: '#station * { letter-spacing: .05em !important; }' });
+    for (const t of ['market', 'ship', 'craft', 'jobs', 'faction', 'fleet']) {
+      await page.locator(`[data-st-tab="${t}"]`).click();
+      expect((await page.evaluate(auditInPage)).filter((m) => /lados|fuera/.test(m)), `${w} ${t}`).toEqual([]);
+    }
+    const cut = await page.evaluate(() => ['btnUndock', 'btnRepair'].filter((id) => { const e = document.getElementById(id); return e.scrollWidth > e.clientWidth + 1; }));
+    expect(cut, `${w}`).toEqual([]);
+  }
+});

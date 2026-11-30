@@ -1420,6 +1420,10 @@ body.booting .hub-games, body.booting .hub-stats, body.booting .mission-chip { p
 .expo-nav > button:not(.btn) { flex: 0 0 48px; }
 .expo-nav .btn { flex: 1; min-width: 0; width: auto; margin: 0; }
 .sd-ability small { font-size: 11px; }
+/* estación: las líneas de una sola fila nunca miden más que la pantalla, sea cual sea la fuente */
+#station .st-top > * { max-width: 100%; }
+#station .st-foot > *, #station .st-foot #btnUndock { min-width: 0; }
+#station .st-foot #btnRepair { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
 /* más zonas táctiles de 44 px */
 .mission-chip, .hc-mods, .scr-back, .expo-btn, .expo-tog, .expo-acts .btn, .gm-zoom button, .h-tabs button, .set-row input[type=range] { min-height: var(--tap); }
 .scr-back, .dock-tabs button, .gm-zoom button { min-width: var(--tap); }
