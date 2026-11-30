@@ -65,8 +65,11 @@ test('interdicción: se gana pilotando bien, quieto nunca, y cuesta más con má
   assert.ok(rate(3, 0.15) > 0.95, 'con reflejos, 3 ⭐ se gana');
   assert.ok(rate(5, 0.15) > 0.8, 'y 5 ⭐ también se puede');
   for (const s of [3, 4, 5]) assert.equal(rate(s, 0, true), 0, 'sin hacer nada, siempre te enganchan');
-  assert.ok(rate(5, 0.25) < rate(3, 0.25) - 0.2, 'más estrellas, más difícil');
-  assert.ok(rate(3, 0.25) < 0.8, 'con reflejos lentos ya no es regalado');
+  // un piloto LENTO (0,35 s) pierde más a menudo con más estrellas, y ni con 3 ⭐ es regalado
+  const slow = [3, 4, 5].map((n) => rate(n, 0.35));
+  assert.ok(slow[0] > 0.4 && slow[0] < 0.8, `3 ⭐ a 0,35 s: ${slow[0]}`);
+  assert.ok(slow[1] < slow[0] - 0.2 && slow[2] < slow[1], `cada estrella pesa: ${slow}`);
+  assert.ok(rate(5, 0.25) < 0.8, 'con 5 ⭐ ni con reflejos normales es regalado');
   // es determinista con su semilla
   assert.equal(pilot(4, 9, 0.2), pilot(4, 9, 0.2));
 });

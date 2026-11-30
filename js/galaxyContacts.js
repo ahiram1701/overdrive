@@ -77,8 +77,8 @@ export function newInterdict(stars, seed) {
   const ang = rng.range(0, Math.PI * 2);
   return {
     rng, n, t: 0, x: 0, y: 0, vx: 0, vy: 0, R: 0.36 - 0.02 * n, grip: 0.1, hold: 0, boost: 1, inside: false,
-    a: ang, b: rng.range(0, Math.PI * 2), w: 1.2 + 0.1 * n, tx: 0, ty: 0,
-    tugT: 1.6, tug: null, gripT: 5.6 - 0.35 * n, tugK: 1.3 + 0.15 * n,
+    a: ang, b: rng.range(0, Math.PI * 2), w: 1 + 0.1 * n, tx: 0, ty: 0,
+    tugT: 1.6, tug: null, gripT: 6 - 0.4 * n, tugK: 1.1 + 0.1 * n,
   };
 }
 function moveTarget(it) {
@@ -90,11 +90,11 @@ export function interdictStep(it, input, dt) {
   it.t += dt;
   moveTarget(it);
   const k = Math.min(1, dt * 7);
-  it.vx += ((input?.x || 0) * 2 - it.vx) * k;
-  it.vy += ((input?.y || 0) * 2 - it.vy) * k;
+  it.vx += ((input?.x || 0) * 1.35 - it.vx) * k;
+  it.vy += ((input?.y || 0) * 1.35 - it.vy) * k;
   // el túnel te empuja hacia fuera
-  it.x += (it.vx + it.x * 0.35) * dt;
-  it.y += (it.vy + it.y * 0.35) * dt;
+  it.x += (it.vx + it.x * 0.3) * dt;
+  it.y += (it.vy + it.y * 0.3) * dt;
   let out = null;
   if (it.tug) {
     it.tug.t -= dt;
