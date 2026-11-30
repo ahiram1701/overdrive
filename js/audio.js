@@ -4,11 +4,13 @@ import { SONGS, STEPS, stepEvents, midiHz, duckShape, nextIntensity, pruneVoices
 
 let ctx = null, master, sfxBus, musicBus, musicFilter, noiseBuf, sfxDuck;
 
+// (también 'interrupted', el estado de iOS tras una llamada o al bloquear el móvil)
+const wake = () => { if (ctx.state !== 'running') ctx.resume?.()?.catch?.(() => {}); };
+export const audioState = () => ctx?.state ?? null;
 export function unlockAudio() {
-  if (ctx) {
-    if (ctx.state === 'suspended') ctx.resume();
-    return;
-  }
+  if (ctx) { wake(); return; }
+  // iPhone: que la música suene aunque el interruptor de silencio esté puesto
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* no disponible */ }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
@@ -51,7 +53,7 @@ export function unlockAudio() {
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) ctx.suspend?.();
-    else { ctx.resume?.(); if (music.on) music.next = ctx.currentTime + 0.05; }
+    else { wake(); if (music.on) music.next = ctx.currentTime + 0.05; }
   });
   shaperCurve = makeCurve(2.2);
   // si ya había una canción pedida (el menú suena antes del primer toque), arranca ahora

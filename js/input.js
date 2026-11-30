@@ -11,6 +11,10 @@ export function initInput(h) {
 
   const ignore = (e) => e.target.closest && e.target.closest('button, input, .overlay, .throttle');
 
+  // El primer toque EN CUALQUIER SITIO despierta el audio. Con el dedo, pointerdown no vale como permiso para
+  // sonar (solo al levantarlo): por eso también pointerup, touchend y click; en captura, aunque un botón los pare.
+  for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => h.any?.(), { capture: true, passive: true });
+
   addEventListener('pointerdown', (e) => {
     h.any?.();
     if (ignore(e) || !h.enabled()) return;
