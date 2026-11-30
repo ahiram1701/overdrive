@@ -319,6 +319,8 @@ for (const vp of [{ width: 360, height: 640 }, { width: 375, height: 812 }]) {
     // y ABANDONAR lleva al menú
     await page.locator('#pcPause').click();
     await page.locator('#btnQuit').click();
+    await expect(page.locator('#btnQuit')).toContainText('SEGURO'); // pide un segundo toque
+    await page.locator('#btnQuit').click();
     await expect(page.locator('#menu')).toBeVisible();
     await expect(page.locator('#pecioHud')).toBeHidden();
     expect(errors).toEqual([]);

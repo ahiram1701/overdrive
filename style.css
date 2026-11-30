@@ -116,7 +116,7 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
   background: radial-gradient(ellipse at center, rgba(20,4,40,.55), rgba(5,0,12,.88));
-  overflow-y: auto; touch-action: pan-y;
+  overflow: hidden auto; touch-action: pan-y;
   animation: fadein .2s ease-out;
 }
 /* centrado con márgenes automáticos: con justify-content:center, lo que desborda
@@ -394,8 +394,10 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 
 /* tutorial */
 #tutorial {
-  position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 60px);
-  pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: center;
+  /* a la derecha va el botón de habilidad: no lo pisa */
+  position: fixed; left: 12px; right: 92px; bottom: calc(env(safe-area-inset-bottom, 0px) + 48px);
+  max-width: 420px; margin: 0 auto; padding: 8px 10px; border-radius: 12px; background: rgba(5,0,12,.6);
+  pointer-events: none; display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
   font: 700 14px var(--font); text-shadow: 0 2px 4px #000; animation: fadein .4s;
 }
 #tutorial b { color: var(--yellow); }
@@ -1126,10 +1128,10 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .pc-hearts { font-size: 15px; letter-spacing: -1px; }
 .pc-bag { display: flex; gap: 12px; font: 900 14px var(--font); color: #fff; }
 .pc-btns { position: absolute; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); display: grid; grid-template-columns: 1.3fr 1.3fr 1fr; gap: 8px; }
-#pecioHud.twin .pc-btns { left: auto; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); grid-template-columns: 64px; gap: 10px; }
-#pecioHud.twin .pc-btn { width: 64px; height: 64px; padding: 4px 2px; border-radius: 50%; justify-content: center; }
-#pecioHud.twin .pc-btn small { font-size: 9px; }
-#pecioHud.twin #pcPause { width: 48px; height: 48px; justify-self: end; }
+#pecioHud.twin .pc-btns { left: auto; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); grid-template-columns: 72px; gap: 8px; }
+#pecioHud.twin .pc-btn { width: 72px; height: 72px; padding: 4px 2px; border-radius: 50%; justify-content: center; }
+#pecioHud.twin .pc-btn small { font-size: 11px; letter-spacing: -.3px; }
+#pecioHud.twin #pcPause { width: 56px; height: 56px; justify-self: end; }
 /* con la columna a la derecha, la mochila pasa abajo a la izquierda (junto al stick de mover, sin taparlo) */
 #pecioHud.twin .pc-bagbar { right: auto; left: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); flex-direction: column; }
 .pc-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 2px; border-radius: 14px; border: 1px solid rgba(125,249,255,.45); background: rgba(5,3,11,.8); color: #fff; font-family: var(--font); }
@@ -1242,7 +1244,7 @@ body.in-settings #hud, body.in-settings #spaceHud, body.in-settings #arenaHud, b
 .st-lore { margin: 2px 0 6px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-hist { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; font-style: italic; }
 .st-lore b { color: var(--fg); }
-.dock-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; width: 100%; }
+.dock-tabs { display: grid; grid-template-columns: repeat(6, auto); gap: 3px; width: 100%; }
 .dock-tabs button { min-width: 0; padding: 0 1px; overflow: hidden; }
 .dock-tabs button small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-tabs button { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: var(--r-1); border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.45); color: var(--fg); font: 800 18px var(--font); }
@@ -1404,3 +1406,84 @@ body.booting .hub-games, body.booting .hub-stats, body.booting .mission-chip { p
 #splash.ask .sp-tap { visibility: visible; animation: breathe 1.1s infinite; }
 @keyframes spFloat { 50% { transform: translateY(-12px); } }
 @media (prefers-reduced-motion: reduce) { .sp-ship, #splash.ask .sp-tap { animation: none; } }
+
+/* ---------- DEPURACIÓN DE UI ---------- */
+/* barras de desplazamiento finas y del color del juego */
+* { scrollbar-width: thin; scrollbar-color: rgba(125,249,255,.35) transparent; }
+/* (Safari antiguo no conoce scrollbar-color) */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(125,249,255,.35); }
+::-webkit-scrollbar-track { background: transparent; }
+/* EXPOSICIÓN: no tiene márgenes laterales, la cabecera no los compensa */
+#expo > .scr-head { width: 100%; margin: 0; }
+.expo-nav { width: min(420px, calc(100% - 32px)); }
+.expo-nav > button:not(.btn) { flex: 0 0 48px; }
+.expo-nav .btn { flex: 1; min-width: 0; width: auto; margin: 0; }
+.sd-ability small { font-size: 11px; }
+/* estación: las líneas de una sola fila nunca miden más que la pantalla, sea cual sea la fuente */
+#station .st-top > * { max-width: 100%; }
+#station .st-foot > *, #station .st-foot #btnUndock { min-width: 0; }
+#station .st-foot #btnRepair { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
+/* más zonas táctiles de 44 px */
+.mission-chip, .hc-mods, .scr-back, .expo-btn, .expo-tog, .expo-acts .btn, .gm-zoom button, .h-tabs button, .set-row input[type=range] { min-height: var(--tap); }
+.scr-back, .dock-tabs button, .gm-zoom button { min-width: var(--tap); }
+.set-row:has(> input) { padding-top: 2px; padding-bottom: 2px; }
+.throttle input { width: var(--tap); margin-left: -5px; }
+.pc-gear { gap: 12px; }
+.pc-gear .pg-it { position: relative; }
+/* 32 px dibujados, 44 táctiles: el borde de 2 px cuenta, así que -8 px desde dentro del borde son 6 por fuera; con 12 de separación no se solapan */
+.pc-gear .pg-it::after { content: ''; position: absolute; inset: -8px; }
+@media (max-width: 400px) { .dock-tabs { gap: 2px; } .dock-tabs button small { font-size: 11px; letter-spacing: -.02em; } }
+/* MÓVIL EN HORIZONTAL (pantallas bajas): todo a la vista, en dos columnas */
+@media (max-height: 500px) and (min-width: 600px) {
+  .bottom-nav { padding: 3px 8px calc(env(safe-area-inset-bottom, 0px) + 3px); }
+  .bottom-nav button { flex-direction: row; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0; }
+  #menu, #hangar, #store, #achs, #codex { bottom: calc(env(safe-area-inset-bottom, 0px) + 51px); }
+  /* menú */
+  #menu:not(.hidden) { display: grid; grid-template-columns: repeat(2, minmax(0, 380px)); grid-auto-rows: min-content; justify-content: center; align-content: start; gap: 6px 10px; padding-top: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 8px; }
+  #menu > * { grid-column: 1 / -1; width: 100%; }
+  #menu > .hub-top { grid-column: 1; }
+  #menu > .hub-stats { grid-column: 2; align-self: center; }
+  #menu .hub-badge { width: var(--tap); height: var(--tap); }
+  #menu .hub-games { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  #menu .game-card { min-height: 78px; padding: 4px 14px; }
+  #menu .mission-chip { min-height: var(--tap); padding: 4px 14px; }
+  #menu .hub-space { display: none; }
+  /* hangar: la nave a la izquierda, su ficha a la derecha */
+  #hangar:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-auto-rows: min-content; align-items: start; gap: 8px 14px; padding-bottom: 8px; }
+  #hangar::after { display: none; }
+  #hangar > .tab-panel { grid-column: 2; width: 100%; margin-top: 8px; }
+  #hangar > .hangar-top, #hangar > .hangar-top.compact { grid-column: 1; grid-row: 1 / span 12; width: 100%; margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 6px) 0 4px; gap: 4px; background: none; backdrop-filter: none; }
+  .hangar-top .hv-wrap { width: 100%; }
+  .hangar-top .hangar-view, .hangar-top.compact .hangar-view { height: 88px; width: 100%; }
+  .hangar-top.compact .carousel { max-height: 130px; padding: 4px 2px 8px; opacity: 1; overflow-x: auto; pointer-events: auto; }
+  /* exposición: la nave a la izquierda, los mandos a la derecha */
+  #expo:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-items: center; justify-items: center; gap: 4px 12px; padding: 0 16px 8px 0; }
+  #expo > .scr-head { grid-column: 1 / -1; padding-top: calc(env(safe-area-inset-top, 0px) + 4px); padding-bottom: 4px; }
+  #expo #expoView { grid-column: 1; grid-row: 2 / span 6; height: calc(100vh - 70px); align-self: start; }
+  #expo > .expo-info, #expo > .expo-nav, #expo > .expo-acts, #expo > .expo-stats { grid-column: 2; width: 100%; margin: 0; }
+  /* estación: cabecera en una línea y pie bajo */
+  #station .st-top, #station .st-foot, #station .st-block, #station .st-links { width: min(720px, 100%); }
+  #station .st-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: calc(env(safe-area-inset-top, 0px) + 4px) 0 4px; }
+  #station .st-top .dock-tabs { grid-column: 1 / -1; }
+  #station .st-top .st-title { font-size: 17px; }
+  #station .st-top .gems { font-size: 14px; }
+  .st-lore { margin: 0; }
+  .dock-tabs { grid-template-columns: repeat(6, 1fr); }
+  .dock-tabs button { min-height: var(--tap); flex-direction: row; gap: 6px; }
+  #station .st-foot { padding: 4px 0 calc(env(safe-area-inset-bottom, 0px) + 4px); }
+  #station .st-foot .btn { min-height: var(--tap); padding: 4px 12px; }
+  #station .st-foot #btnUndock { font-size: 17px; }
+  #station { scroll-padding-top: 100px; scroll-padding-bottom: 64px; }
+  /* pausa y subida de nivel: sin desplazar */
+  #pause, #arenaUp { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  #pause .btn, #arenaUp .btn { padding-top: 8px; padding-bottom: 8px; margin: 0; min-height: var(--tap); }
+  #pause h2, #arenaUp h2 { font-size: 22px; margin: 0; }
+  #arenaUp .au-options { display: grid; grid-template-columns: 1fr 1fr; width: min(760px, 100%); } /* dos columnas */
+  .pause-gear { max-height: 26vh; }
+  #pBuild { display: flex; flex-direction: column; align-items: center; flex-wrap: nowrap; }
+  /* pecios: la columna de mandos no llega al minimapa */
+  #pecioHud.twin .pc-btns { grid-template-columns: 64px; gap: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  #pecioHud.twin .pc-btn { width: 64px; height: 64px; }
+  #pecioHud.twin #pcPause { width: 48px; height: 48px; }
+}

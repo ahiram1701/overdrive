@@ -14,6 +14,7 @@ import { progress } from './game.js';
 import { ui, dialogPaused } from './ui.js';
 import { juice, stepParts } from './pecioFx.js';
 import { lookColor } from './pecioRender.js';
+import { twinOn } from './twinstick.js';
 
 const P = () => G.pecio;
 
@@ -54,7 +55,7 @@ export function newPecio(seedOverride = null, opts = {}) {
   // el cartel de la planta espera a que se cierre la GUÍA (si no, se acaba debajo de ella)
   s.introBanner = [`🏚️ ${s.floor.theme.name}`, daily ? '🌅 INMERSIÓN DEL DÍA · planta 1' : heat ? `planta 1 · 🔥 profundidad ${heat}` : (s.twin === false || save.settings.pecioAuto ? 'planta 1 · tu nave dispara sola' : 'planta 1 · izquierda mueve · derecha apunta y dispara'), s.floor.theme.wall, true, 2.4];
   if (vault.length) fx.notice(`🔐 De la bóveda: ${vault.map((v) => `${itemIcon(v)} ${itemName(v)}`).join(' · ')}`, RARITY[Math.max(...vault.map((v) => v.tier))].color);
-  ui.showTip?.('pecio');
+  ui.showTip?.(twinOn() ? 'pecioTwin' : 'pecio');
 }
 
 // Un paso fijo de simulación (lo llama el bucle principal, también con D.step en los tests)
