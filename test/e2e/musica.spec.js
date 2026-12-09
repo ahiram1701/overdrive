@@ -58,6 +58,60 @@ test.describe('portada', () => {
     expect(errors).toEqual([]);
   });
 
+  // EL TOQUE QUE QUITA LA PORTADA NO ABRE NADA DE DEBAJO. Antes la portada se quitaba sola en cuanto sonaba el audio
+  // (al levantar el dedo) y el click de ese mismo toque, que en un móvil llega decenas de ms después, caía en el
+  // botón de debajo: se abría un juego. El hueco se fuerza aquí: dedo apoyado, audio ya en marcha y click tarde
+  const blocked = (page) => page.addInitScript(() => {
+    const res = AudioContext.prototype.resume;
+    Object.defineProperty(AudioContext.prototype, 'state', { get() { return this._ok || AudioContext.prototype.__on ? 'running' : 'suspended'; } });
+    AudioContext.prototype.resume = function wake() {
+      if (!navigator.userActivation.isActive) return Promise.reject(new Error('sin gesto'));
+      this._ok = true;
+      return res.call(this);
+    };
+  });
+  const hubs = (page) => page.evaluate(() => [...document.querySelectorAll('.overlay')].filter((o) => !o.classList.contains('hidden') && o.getBoundingClientRect().height).map((o) => o.id));
+  for (const id of ['#btnGalaxy', '#btnPecio', '#btnRunner', '#btnArena']) {
+    test(`el toque de la portada no abre lo de debajo (${id}), ni aunque su click llegue tarde`, async ({ page }) => {
+      const errors = trackErrors(page);
+      await seed(page, { sound: true, musicVol: 0.7 });
+      await blocked(page);
+      await page.goto('/?debug&nosw&splash');
+      await expect(page.locator('#splash.ask')).toBeVisible();
+      const b = await page.locator(id).boundingBox();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      // 1) un toque de verdad encima del botón
+      await page.touchscreen.tap(x, y);
+      await expect(page.locator('#splash')).toHaveCount(0);
+      expect(await hubs(page)).toEqual(['menu']);
+      // 2) el caso lento, forzado: el dedo baja, el audio se pone en marcha y el dedo se levanta 300 ms después
+      await page.reload();
+      await expect(page.locator('#splash.ask')).toBeVisible();
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+      await touch('touchStart', [{ x, y }]);
+      await page.evaluate(() => { AudioContext.prototype.__on = true; });
+      await page.waitForTimeout(300); // (la portada mira el audio cada 50 ms)
+      await touch('touchEnd', []);
+      await expect(page.locator('#splash')).toHaveCount(0);
+      expect(await hubs(page)).toEqual(['menu']);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('quitar la portada con Espacio o Intro no pulsa el botón que tiene el foco', async ({ page }) => {
+    await seed(page, { sound: true, musicVol: 0.7 });
+    await blocked(page);
+    for (const key of [' ', 'Enter']) {
+      await page.goto('/?debug&nosw&splash');
+      await expect(page.locator('#splash.ask')).toBeVisible();
+      await page.locator('#btnGalaxy').focus();
+      await page.keyboard.press(key === ' ' ? 'Space' : 'Enter');
+      await expect(page.locator('#splash')).toHaveCount(0);
+      expect(await hubs(page), key).toEqual(['menu']);
+    }
+  });
+
   test('sin sonido no hay portada; y sin ella, un toque en un hueco también despierta el audio', async ({ page }) => {
     await seed(page, { sound: false });
     await page.goto('/?debug&nosw&splash');
@@ -72,5 +126,8 @@ test.describe('portada', () => {
     await page.addInitScript(() => Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'running' }));
     await page.goto('/?debug&nosw&splash');
     await expect(page.locator('#splash')).toHaveCount(0);
+    // y el primer toque ya vale: no se lo traga la portada que se acaba de ir
+    await page.locator('#btnGalaxy').click();
+    await expect(page.locator('#galaxyHub')).toBeVisible();
   });
 });

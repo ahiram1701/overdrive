@@ -71,6 +71,7 @@ function applyBodyPrefs() {
 }
 
 function show(id) {
+  if (id && $(id)) markShown($(id));
   for (const o of OVERLAYS) $(o).classList.toggle('hidden', o !== id);
   // el diálogo de la historia solo convive con el vuelo y la estación (allí se cierra un capítulo)
   if (id && id !== 'station') $('dialog').classList.add('hidden');
@@ -263,8 +264,23 @@ function sure(b, label = '¿Seguro?') {
   setTimeout(() => { if (b.isConnected && b.dataset.sure) { delete b.dataset.sure; b.innerHTML = was; b.classList.remove('confirm'); } }, 3000);
   return false;
 }
+// TOQUES QUE ATRAVIESAN: si una pantalla o un diálogo aparece mientras tienes el dedo puesto (pierdes, salta un
+// consejo de la GUÍA…), al levantarlo el click cae en el botón que haya salido debajo: REINTENTAR, ENTENDIDO o una
+// decisión de la historia, sin haberlos visto. Lo mismo al soltar Espacio (disparo de la Galaxia) sobre un botón con
+// el foco. Por eso un botón de una pantalla no hace caso a un toque o una tecla que EMPEZÓ antes de que ella saliera.
+let downAt = -1, keyAt = -1;
+addEventListener('pointerdown', () => { downAt = performance.now(); }, { capture: true, passive: true });
+addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') keyAt = performance.now(); }, true);
+const markShown = (node) => { if (node.classList.contains('hidden')) node._shownAt = performance.now(); };
+function strayClick(node, e) {
+  const box = e.isTrusted && node.closest('.overlay, #dialog');
+  if (!box?._shownAt) return false;
+  const began = e.detail === 0 ? keyAt : downAt; // (detail 0 = click hecho con el teclado)
+  return began >= 0 && began < box._shownAt;
+}
 function tap(node, fn) {
   node.addEventListener('click', (e) => {
+    if (strayClick(node, e)) { e.preventDefault(); e.stopPropagation(); return; }
     // con un diálogo abierto, los botones de la partida (DASH, habilidad, disparo…) no hacen nada
     if (dialogPaused() && !node.closest('#dialog') && node.closest('#hud, #spaceHud, #arenaHud, #pecioHud')) return;
     e.stopPropagation();
@@ -2248,6 +2264,7 @@ export const ui = {
         }
       }
     };
+    markShown(box);
     box.classList.remove('hidden');
     draw();
     $('btnDialog')?.focus({ preventScroll: true });

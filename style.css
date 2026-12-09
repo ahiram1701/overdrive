@@ -1399,7 +1399,8 @@ body.booting .hub-games, body.booting .hub-stats, body.booting .mission-chip { p
 #splash { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; cursor: pointer;
   background: radial-gradient(circle at 50% 42%, #2a0a52, #07010f 70%); transition: opacity .4s; }
 #splash.hidden { display: none; }
-#splash.bye { opacity: 0; pointer-events: none; }
+#splash.bye { opacity: 0; } /* (si la quitó un toque, sigue tapando mientras se funde: su click no pasa a lo de debajo) */
+#splash.free { pointer-events: none; }
 .sp-logo { margin: 0; }
 .sp-ship { width: 92px; fill: rgba(0,229,255,.12); stroke: var(--cyan); stroke-width: 3; stroke-linejoin: round; filter: drop-shadow(0 0 14px var(--cyan)); animation: spFloat 2.4s ease-in-out infinite; }
 .sp-tap { font: italic 900 18px var(--font); letter-spacing: 2px; color: #fff; text-shadow: 0 0 12px var(--pink); visibility: hidden; }
