@@ -476,3 +476,25 @@ for (const vp of [{ width: 375, height: 812 }, { width: 360, height: 640 }, { wi
     expect(errors).toEqual([]);
   });
 }
+
+// ENCUADRE: en vertical la sala va por encima de los botones (ESQUIVE, SOBRECARGA, PAUSA) siempre que así no quede
+// mucho más pequeña. Antes, a 360×800 (el móvil Android más común) la esquina de abajo quedaba debajo de ellos
+for (const vp of [{ width: 360, height: 800 }, { width: 360, height: 740 }, { width: 375, height: 812 }, { width: 390, height: 844 }]) {
+  test(`pecios: la sala no queda bajo los botones (${vp.width}×${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    const errors = trackErrors(page);
+    await startPecio(page);
+    const r = await page.evaluate(async () => {
+      const { project } = await import('/js/space3d.js');
+      const { COLS, ROWS } = await import('/js/pecio.js');
+      const G = window.G;
+      G.manual = true; G.god = true;
+      window.D.step(0.5);
+      const ys = [];
+      for (const x of [0, COLS]) for (const z of [0, -ROWS]) for (const y of [-0.35, 0.5]) ys.push(project(G.pecio.topView, { x, y, z }, 0.05).y);
+      return { bottom: Math.max(...ys), btns: document.querySelector('#pecioHud .pc-btns').getBoundingClientRect().top };
+    });
+    expect(r.bottom, JSON.stringify(r)).toBeLessThanOrEqual(r.btns);
+    expect(errors).toEqual([]);
+  });
+}

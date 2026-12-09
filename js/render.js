@@ -1237,6 +1237,9 @@ function drawPlayer() {
 
 // ---------- Frame ----------
 export function render(dt) {
+  // con la ventana a 0 px (al abrirse oculta o minimizada) no hay nada que ver, y drawImage de un lienzo vacío
+  // lanza un error: se espera al siguiente 'resize'
+  if (!canvas.width || !canvas.height) return;
   const W = G.W, H = G.H;
   const r = G.run;
   const t = G.realTime;
