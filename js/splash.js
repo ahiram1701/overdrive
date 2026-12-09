@@ -5,6 +5,7 @@ import { G } from './state.js';
 import { save } from './save.js';
 import { unlockAudio, audioState } from './audio.js';
 
+const SWALLOW_MS = 400; // tras quitarla, cuánto se tragan los clicks que lleguen tarde
 const SKIP = 'od-nosplash'; // recarga sola por versión nueva: no se vuelve a pedir el toque
 export function skipSplashOnce() { try { sessionStorage.setItem(SKIP, '1'); } catch { /* modo privado */ } }
 function skipped() {
@@ -27,23 +28,44 @@ export function initSplash() {
   box.classList.remove('hidden');
   unlockAudio(); // prepara el audio y prueba a arrancarlo (si el sistema no deja, lo hará el toque)
   if (!audioState()) { box.remove(); return; } // sin Web Audio no hay nada que esperar
-  let done = false, poll = 0;
-  const close = () => {
+  // EL TOQUE QUE QUITA LA PORTADA NO LLEGA A NADA DE DEBAJO. El audio arranca al levantar el dedo, pero el click
+  // de ese mismo toque llega después (en un móvil cargado, decenas de ms). Si la portada se quitaba en ese hueco,
+  // el click caía en el botón de debajo y abría un juego. Por eso: mientras hay un dedo o un clic en curso la
+  // portada no se quita sola (espera a su click), sigue tapando durante el fundido y, ya quitada, se tragan los
+  // clicks perdidos un momento. Con el teclado, la tecla que la quita no llega a soltarse sobre un botón.
+  let done = false, poll = 0, pressing = false, keyHeld = null;
+  const swallow = (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
+  const onKeyUp = (e) => { if (e.key === keyHeld) { swallow(e); keyHeld = null; removeEventListener('keyup', onKeyUp, true); } };
+  // `touched`: la quitó un toque o un clic. Solo entonces sigue tapando y se tragan los clicks tardíos; si se va
+  // sola (el sistema deja sonar) o con el teclado, deja pasar los toques al momento (si no, el primero se perdía)
+  const close = (touched = false) => {
     if (done) return;
     done = true;
     clearInterval(poll);
     removeEventListener('keydown', onKey, true);
     box.classList.add('bye');
-    setTimeout(() => box.remove(), 420);
+    if (!touched) box.classList.add('free');
+    setTimeout(() => {
+      box.remove();
+      if (!touched) return;
+      addEventListener('click', swallow, true);
+      setTimeout(() => removeEventListener('click', swallow, true), SWALLOW_MS);
+    }, 420);
   };
-  const enter = (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); close(); };
-  function onKey(e) { if (!['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'Escape'].includes(e.key)) enter(e); }
+  const enter = (e) => { swallow(e); unlockAudio(); close(e.type === 'click'); };
+  function onKey(e) {
+    if (['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'Escape'].includes(e.key)) return;
+    keyHeld = e.key;
+    addEventListener('keyup', onKeyUp, true);
+    enter(e);
+  }
+  for (const ev of ['pointerdown', 'touchstart']) box.addEventListener(ev, () => { pressing = true; }, { passive: true });
   box.addEventListener('click', enter); // (click, no pointerdown: con el dedo, solo al levantarlo deja sonar el sistema)
   addEventListener('keydown', onKey, true);
-  // si el sistema ya dejó sonar, adentro sin tocar; si no, a los 300 ms se pide el toque
+  // si el sistema ya dejó sonar (sin tocar nada), adentro; si no, a los 300 ms se pide el toque
   const t0 = performance.now();
   poll = setInterval(() => {
-    if (audioState() === 'running') close();
+    if (audioState() === 'running' && !pressing) close();
     else if (performance.now() - t0 > 300) box.classList.add('ask');
   }, 50);
 }
