@@ -272,3 +272,26 @@ test('estación: aguanta una letra más ancha (otras fuentes) sin salirse, con R
     expect(cut, `${w}`).toEqual([]);
   }
 });
+
+// VENTANA A 0 PX (la app se abre oculta o minimizada): antes, cada fotograma lanzaba un error de drawImage
+test('ui: con la ventana a 0 px no salen errores y al volver se redibuja', async ({ page }) => {
+  const errors = trackErrors(page);
+  await boot(page);
+  const r = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const dW = Object.getOwnPropertyDescriptor(window, 'innerWidth'), dH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => 0 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => 0 });
+    dispatchEvent(new Event('resize'));
+    await wait(500);
+    const zero = document.getElementById('game').width;
+    Object.defineProperty(window, 'innerWidth', dW);
+    Object.defineProperty(window, 'innerHeight', dH);
+    dispatchEvent(new Event('resize'));
+    await wait(300);
+    return { zero, back: document.getElementById('game').width };
+  });
+  expect(r.zero).toBe(0);
+  expect(r.back).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});

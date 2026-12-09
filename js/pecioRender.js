@@ -44,31 +44,46 @@ const BOSS_LOOK = {
 // CÁMARA ELEVADA (twin-stick): mira al norte casi desde arriba y encuadra SIEMPRE la sala entera, igual en todas:
 // así se ven sus cuatro paredes y sus puertas estés donde estés. Solo se mueve con los golpes y el retroceso.
 const TOP_PITCH = -1.2, TOP_FOV = 0.8, TOP_WALL = 0.5;
-// hueco libre de la pantalla para la sala: entre la barra de arriba y los botones (en apaisado, toda la altura)
-export function roomFrame(W, H) {
-  if (W > H) return { x0: 90, x1: W - 90, y0: 12, y1: H - 12 };
-  const y0 = H < 700 ? 140 : 180, y1 = H - 225 - y0 >= 400 ? H - 225 : H - 16;
-  return { x0: 6, x1: W - 6, y0, y1 };
+// huecos libres de la pantalla para la sala, del preferido al de reserva. En vertical: entre la barra de arriba y
+// los botones de la derecha (ESQUIVE, SOBRECARGA, PAUSA) y, si ahí quedaría pequeña, toda la altura. En apaisado, toda.
+// `btnTop`: dónde empiezan esos botones (medido; en el iPhone la barra de inicio los sube)
+export function roomFrames(W, H, btnTop = H - 234) {
+  if (W > H) return [{ x0: 90, x1: W - 90, y0: 12, y1: H - 12 }];
+  const y0 = H < 700 ? 140 : 180;
+  return [{ x0: 6, x1: W - 6, y0, y1: btnTop - 8 }, { x0: 6, x1: W - 6, y0, y1: H - 16 }];
 }
+// por encima de los botones se acepta una sala algo menor (hasta un 15 %) antes de dejar que se metan debajo
+const ABOVE_MIN = 0.85;
 const FIT = { key: '', d: 12, cy: 0 };
+// la columna de botones, medida una vez por tamaño de pantalla (null mientras el HUD aún no se ve)
+function btnTopNow() {
+  const r = document.querySelector('#pecioHud.twin .pc-btns')?.getBoundingClientRect();
+  return r && r.height > 0 ? r.top : null;
+}
 // la distancia a la que la sala (con sus paredes) cabe justa en el hueco, y la altura a la que queda centrada
 function fitRoom(W, H) {
-  const key = `${W}x${H}`;
-  if (FIT.key === key) return FIT;
-  const fr = roomFrame(W, H), corners = [];
+  if (FIT.key === `${W}x${H}:ok`) return FIT;
+  const top = btnTopNow(), key = `${W}x${H}:${top === null ? '?' : 'ok'}`;
+  if (FIT.key === key) return FIT; // (sin medir todavía: se vuelve a probar en el siguiente fotograma)
+  const corners = [];
   for (const x of [0, COLS]) for (const z of [0, -ROWS]) for (const y of [0, TOP_WALL]) corners.push({ x, y, z });
   const box = (d) => {
     const cam = topCamAt(d, H / 2, 0, 0, W, H), ps = corners.map((q) => scr(cam, toCam(cam, q.x, q.y, q.z)));
     const xs = ps.map((q) => q.x), ys = ps.map((q) => q.y);
     return { w: Math.max(...xs) - Math.min(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   };
-  let lo = 4, hi = 80;
-  for (let i = 0; i < 30; i++) {
-    const m = (lo + hi) / 2, q = box(m);
-    if (q.w <= fr.x1 - fr.x0 && q.y1 - q.y0 <= fr.y1 - fr.y0) hi = m; else lo = m;
-  }
-  const q = box(hi);
-  return Object.assign(FIT, { key, d: hi, cy: H / 2 + (fr.y0 + fr.y1) / 2 - (q.y0 + q.y1) / 2 });
+  const fit = (fr) => {
+    let lo = 4, hi = 80;
+    for (let i = 0; i < 30; i++) {
+      const m = (lo + hi) / 2, q = box(m);
+      if (q.w <= fr.x1 - fr.x0 && q.y1 - q.y0 <= fr.y1 - fr.y0) hi = m; else lo = m;
+    }
+    const q = box(hi);
+    return { d: hi, cy: H / 2 + (fr.y0 + fr.y1) / 2 - (q.y0 + q.y1) / 2 };
+  };
+  // (más lejos = más pequeña: la escala va como 1/d)
+  const [a, b] = roomFrames(W, H, top ?? undefined).map(fit);
+  return Object.assign(FIT, { key }, !b || b.d / a.d >= ABOVE_MIN ? a : b);
 }
 function topCamAt(d, cy, kx, ky, W, H) {
   const pos = { x: COLS / 2 + kx, y: -Math.sin(TOP_PITCH) * d, z: -(ROWS / 2 + ky) - Math.cos(TOP_PITCH) * d };
